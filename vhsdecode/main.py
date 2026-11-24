@@ -676,6 +676,8 @@ def main(args=None, use_gui=False):
 
         debug_plot = DebugPlot(args.debug_plot)
 
+    extra_options["threads"] = args.threads if not debug_plot else 0
+
     if args.cxadc:
         logger.warning("--cxadc is deprecated! use -f 8fsc instead!")
 
@@ -704,7 +706,6 @@ def main(args=None, use_gui=False):
                 system=system,
                 tape_format=tape_format,
                 doDOD=False,
-                threads=args.threads,
                 inputfreq=sample_freq,
                 level_adjust=args.level_adjust,
                 rf_options=rf_options,
@@ -755,7 +756,6 @@ def main(args=None, use_gui=False):
         system=system,
         tape_format=tape_format,
         doDOD=not args.nodod,
-        threads=args.threads if not debug_plot else 0,
         inputfreq=sample_freq,
         level_adjust=args.level_adjust,
         rf_options=rf_options,

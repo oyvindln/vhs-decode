@@ -1,5 +1,11 @@
-#!/usr/bin/python3
-# Initialisation for the lddecode package.
+"""lddecode - software-defined decoding of LaserDisc RF captures.
+
+Reads __version__ from the generated version file and names the package's
+modules in __all__.  utils_plotting, the notebook helpers, needs IPython and
+PIL, which are not dependencies of the package, so it is left out of __all__
+to keep "from lddecode import *" working in a normal install; import it by
+name.
+"""
 
 import os
 import sys
@@ -70,11 +76,21 @@ __all__ = [
     "audio",
     "commpy_filters",
     "core",
+    "decoder",
+    "dsp",
+    "efm_demod",
     "efm_pll",
+    "efm_score",
     "fdls",
+    "field",
     "fft8",
+    "fileio",
+    "filters",
+    "params",
+    "profiling",
+    "pulses",
+    "rfdecode",
     "utils",
     "utils_logging",
-    "utils_plotting",
     "__version__",
 ]

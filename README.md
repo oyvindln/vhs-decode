@@ -1,8 +1,11 @@
 <img src="assets/icons/Cross-Platform-VHS-Decode-Trasparent.png" width="300" height="">
 
+> [!Important]
+> If in doubt read the comprehensive [documentation web-site](https://happycube.github.io/ld-decode/)!
 
 # VHS-Decode (It does more than VHS now!)
 
+Check the documentation first, the [discord server](https://discord.com/invite/pVVrrxd) second and then raise issues.
 
 A part of the [FM RF Archival](https://github.com/oyvindln/vhs-decode/wiki/Signal-Sampling) method of media preservation.
 
@@ -14,6 +17,7 @@ VHS-Decode and HiFi-Decode handles FM RF signals captured directly from colour-u
 
 <img src="assets/images/decode-launcher-Rev2.0-windows-2026.png" width="600" height="">
 
+All sub-projects share common tools and techniques by being active forks of this repository.
 
 > [!CAUTION]
 > FM RF Archival captures and capturing is not to be confused with the TV Modulator/Demodulator pack's signals, i.e the **"antenna connectors"** on the back of a VCR!
@@ -23,9 +27,16 @@ VHS-Decode and HiFi-Decode handles FM RF signals captured directly from colour-u
 
 > EBU Colourbars (4:3) on SVHS decoded signal frame (1112 x 624), with scanline oscilloscope and vectorscope enabled in hybrid frame view mode on tbc-tools (v3.0.1).
 
+If you would like installation instructions or details on how to compile the project from source please see the [ld-decode documentation](https://happycube.github.io/ld-decode/) for detailed instructions.
 
 # [Supported Tape Formats](https://github.com/oyvindln/vhs-decode/wiki/Tape-Support-List)
 
+For detailed build instructions, see **[BUILD.md](BUILD.md)** which includes:
+- Quick start guide
+- Step-by-step build process
+- Building individual tools
+- Build options (Debug, Release, Qt debug symbols, etc.)
+- Troubleshooting
 
 **VHS** 625-line and 525-line - NTSC, NTSC-J, PAL, PAL-M, MESECAM **Generally well supported** (Video & HiFi)
 
@@ -127,9 +138,11 @@ However, the only **critical requirement** is available test points or a head am
 > - Its good practice to avoid cross contamination of tapes, especially if dealing with mouldy or contaminated tapes.  
 > - It also helps to make sure to re-lubricate metal and plastic moving joints cogs and bearings with appropriate greases and oils to avoid mechanical failures. 
 
+# Want to get involved?
 
 ## An RF Capture Device
 
+If you are interested in contributing or have general questions please join the [Domesday86 Discord server](https://discord.gg/pVVrrxd) which has the entire family of decode projects developers on it (or IRC if you must) as the Facebook group is mostly inactive.
 
 Currently there are a couple of standardised hardware workflows, but.. 
 

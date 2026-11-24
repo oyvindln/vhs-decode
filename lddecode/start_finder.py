@@ -15,8 +15,9 @@ import warnings
 from collections import namedtuple
 from copy import deepcopy
 
-from lddecode.core import LDdecode
-from lddecode.utils import inrange, make_loader, parse_frequency
+from lddecode.decoder import LDdecode
+from lddecode.filters import inrange
+from lddecode.fileio import make_loader, parse_frequency
 
 RF_SAMPLE_RATE = 40000000
 DEFAULT_MAX_SEARCH_SECONDS = 300.0
@@ -155,11 +156,18 @@ class _PreRollTracker:
         expected_phase = 1 if previous_phase == self.field_phases else previous_phase + 1
         return current_phase == expected_phase
 
+    def _is_phase1(self, field):
+        phase = getattr(field, "fieldPhaseID", None)
+        return phase in (1, None)
+
     def observe(self, field):
         if not self._is_continuous(field):
-            self.start_field = field if field.isFirstField else None
-        elif self.start_field is None and field.isFirstField:
-            self.start_field = field
+            self.start_field = (
+                field if field.isFirstField and self._is_phase1(field) else None
+            )
+        elif self.start_field is None:
+            if field.isFirstField and self._is_phase1(field):
+                self.start_field = field
         self.previous_field = field
 
 
@@ -197,7 +205,8 @@ def _make_decoder(filename, system, inputfreq, report, verbose):
         digital_audio=False,
         system=system,
         doDOD=False,
-        threads=0,
+        # Probe scan only: serial demodulation, no worker pool.
+        extra_options={"threads": 1},
     )
 
 
@@ -319,9 +328,10 @@ class StartFinder:
         ``ld-decode --start`` begins at a nominal sample position.  The latter
         can still select a preceding unstable field.  Decode each candidate as
         the normal read path does, including recovery from leading invalid
-        fields, and retain the first one with a stable phase run.  When a
-        replayed pre-roll exists, do not let that recovery reach the confirmed
-        VBI frame.
+        fields, and retain the first one with a stable phase run.  With
+        ``vbi_start_readloc``, validation never decodes into the confirmed VBI
+        run: a candidate whose phase-continuous run reaches it is validated
+        there, since the run beyond is already confirmed.
         """
 
         decoder = None
@@ -380,6 +390,14 @@ class StartFinder:
         leading field and restarts its phase relationship.  Do the same, but
         only within this nominal frame so an earlier candidate cannot borrow a
         later frame's clean run.
+
+        A candidate that reaches ``vbi_start_readloc`` cleanly is accepted
+        there even if its stable run is shorter than
+        ``REQUIRED_START_STABLE_FIELDS``: the fields from that point on are
+        the confirmed VBI run, so a pre-roll shorter than the requirement, or
+        a capture that begins inside the run, is not rejected for want of
+        room.  Only a candidate that got there by skipping invalid fields,
+        with none of its own validated, is refused.
         """
 
         nominal_position = candidate * int(bytes_per_field) * 2
@@ -389,9 +407,19 @@ class StartFinder:
         first_readloc = None
         previous_phase = None
         stable_fields = 0
+        recovered = False
+
+        def reached_vbi_run(run_readloc):
+            if stable_fields:
+                return StartValidationResult(candidate, first_readloc, None)
+            if recovered:
+                return None
+            # Nothing before the run: this start is the run's own first field.
+            return StartValidationResult(candidate, int(run_readloc), None)
+
         while stable_fields < REQUIRED_START_STABLE_FIELDS:
             if vbi_start_readloc is not None and position >= vbi_start_readloc:
-                return None
+                return reached_vbi_run(vbi_start_readloc)
 
             field, offset = decoder.decodefield(position, 0, previous_field)
             if field is None or offset is None:
@@ -411,7 +439,7 @@ class StartFinder:
                 except (AttributeError, TypeError, ValueError):
                     return None
                 if field_readloc >= vbi_start_readloc:
-                    return None
+                    return reached_vbi_run(field_readloc)
 
             if not field.valid:
                 # Recovery is permitted only before the stable run begins and
@@ -420,6 +448,7 @@ class StartFinder:
                     return None
                 previous_field = None
                 previous_phase = None
+                recovered = True
                 position = next_position
                 continue
 

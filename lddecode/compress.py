@@ -41,7 +41,8 @@ import numpy as np
 
 from lddecode import __version__
 from lddecode.lds import S16, LdsWriter, unpack_stream
-from lddecode.utils import _atomic_replace_with_retry
+from lddecode.ldf_reader import packed_s16_bytes
+
 
 # flac gained -j, and with it a usable encoding speed for 30 GB captures, in
 # 1.5.0.  Nothing older is worth falling back to.
@@ -385,7 +386,7 @@ def decode_ldf(source, write_samples):
 
         def emit(frame):
             for resampled in resampler.resample(frame):
-                write_samples(np.frombuffer(bytes(resampled.planes[0]), dtype=S16))
+                write_samples(np.frombuffer(packed_s16_bytes(resampled), dtype=S16))
 
         for frame in container.decode(stream):
             emit(frame)
@@ -434,9 +435,17 @@ def compress(path, flac, level, extension, show_progress):
         _err("Error: compression of '%s' failed." % path)
         return False
 
-    process = subprocess.Popen(
-        _flac_encode_command(flac, level, partial), stdin=subprocess.PIPE
-    )
+    try:
+        process = subprocess.Popen(
+            _flac_encode_command(flac, level, partial), stdin=subprocess.PIPE
+        )
+    except OSError as e:
+        # flac missing or not runnable: the same failure path as any other,
+        # without leaking the source handle
+        source.close()
+        _err("Error: could not run '%s': %s" % (flac, e))
+        _err("Error: compression of '%s' failed." % path)
+        return False
 
     failure = None
     discarded = 0
@@ -470,7 +479,7 @@ def compress(path, flac, level, extension, show_progress):
         return False
 
     try:
-        _atomic_replace_with_retry(partial, outfile)
+        os.replace(partial, outfile)
     except OSError as e:
         _err("Error: could not move '%s' into place: %s" % (outfile, e))
         _discard_partial(partial)
@@ -494,7 +503,7 @@ def uncompress(path, show_progress):
                 decode_ldf(source, writer.write)
         finally:
             writer.close()
-        _atomic_replace_with_retry(partial, outfile)
+        os.replace(partial, outfile)
     except Exception as e:
         # Broad on purpose: PyAV raises whichever builtin matches the FFmpeg
         # error, and a partly written .lds must never reach outfile.

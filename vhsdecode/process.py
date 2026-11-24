@@ -45,7 +45,6 @@ from vhsdecode.compute_video_filters import (
     CHROMA_AUDIO_NOTCH_Q,
 )
 from vhsdecode import compute_video_filters as cvf
-from vhsdecode.demodcache import DemodCacheTape
 from vhsdecode.rust_utils import sosfiltfilt_rust
 from vhsdecode.dbwriter import DBWriter
 
@@ -60,9 +59,9 @@ def _computefilters_dummy(self):
     self.Filters["F05_offset"] = 32
 
 
-def _demodcache_dummy(self, *args, **kwargs):
-    self.ended = True
-    pass
+def _inverse_mtf_log_db_dummy(self, freq_hz):
+    """Override to make init work"""
+    return 1
 
 
 # Superclass to override laserdisc-specific parts of ld-decode with stuff that works for VHS
@@ -80,7 +79,6 @@ class VHSDecode(ldd.LDdecode):
         system="NTSC",
         tape_format="VHS",
         doDOD=True,
-        threads=1,
         inputfreq=40,
         level_adjust=0,
         rf_options={},
@@ -89,17 +87,14 @@ class VHSDecode(ldd.LDdecode):
         field_order_action="detect",
     ):
 
-        # monkey patch init with a dummy to prevent calling set_start_method twice on macos
-        # and not create extra threads.
-        # This is kinda hacky and should be sorted in a better way ideally.
-        temp_init = ldd.DemodCache.__init__
-        ldd.DemodCache.__init__ = _demodcache_dummy
-        self._processing_thread_pool = ThreadPoolExecutor(max_workers=threads + 1)
+        self._processing_thread_pool = ThreadPoolExecutor(max_workers=extra_options.get("threads", 0) + 1)
 
         # HACK - override this in a hacky way for now to skip generating some filters we don't use.
         # including one that requires > 20 mhz sample rate.
         # Have to this inside this class do avoid test issues.
         ldd.RFDecode.computefilters = _computefilters_dummy
+        # Override to skip lasedrdisc mtf stuff
+        ldd.RFDecode.inverse_mtf_log_db = _inverse_mtf_log_db_dummy
 
         if system == "405":
             sys_params_pal_temp = ldd.SysParams_PAL.copy()
@@ -119,7 +114,6 @@ class VHSDecode(ldd.LDdecode):
             analog_audio=False,
             system=vhs_formats.parent_system(system),
             doDOD=doDOD,
-            threads=threads,
             inputfreq=inputfreq,
             extra_options=extra_options,
         )
@@ -153,16 +147,6 @@ class VHSDecode(ldd.LDdecode):
         self.rf.decoder = self
         self.FieldClass = field_class_from_formats(system, tape_format)
 
-        # Restore init functino now that superclass constructor is finished.
-        ldd.DemodCache.__init__ = temp_init
-
-        self.demodcache = DemodCacheTape(
-            self.rf,
-            self.infile,
-            self.freader,
-            self.rf_opts,
-            num_worker_threads=self.numthreads,
-        )
 
         self._db_writer = DBWriter(fname_out) if extra_options.get("write_db") else None
         self.dbconn = None
@@ -576,7 +560,6 @@ class VHSDecode(ldd.LDdecode):
                             self.rf.DecoderParams["vsync_ire"] = vsync_ire
 
                 if adjusted is False and redo:
-                    self.demodcache.flush_demod()
                     adjusted = True
                     self.fdoffset = redo
                 else:
