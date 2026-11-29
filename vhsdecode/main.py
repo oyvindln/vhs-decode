@@ -33,6 +33,7 @@ from vhsdecode.cmdcommons import (
 )
 from vhsdecode.formats import TAPE_SPEEDS
 from vhsd_rust import check_debug
+from vhsdecode.json_dumper import JSONDumper
 
 supported_tape_formats = {
     "VHS",
@@ -779,7 +780,7 @@ def main(args=None, use_gui=False):
 
     done = False
 
-    jsondumper = lddu.JSONDumper(vhsd, outname)
+    jsondumper = JSONDumper(vhsd, outname)
 
     def cleanup():
         jsondumper.close()

@@ -47,6 +47,7 @@ from vhsdecode.compute_video_filters import (
 from vhsdecode import compute_video_filters as cvf
 from vhsdecode.rust_utils import sosfiltfilt_rust
 from vhsdecode.dbwriter import DBWriter
+from vhsdecode.json_dumper import build_json_base, FieldInfoJson
 
 
 def is_secam(system: str):
@@ -117,6 +118,8 @@ class VHSDecode(ldd.LDdecode):
             inputfreq=inputfreq,
             extra_options=extra_options,
         )
+
+        self.fieldinfo = FieldInfoJson()
 
         if system == "819":
             # We need a larger buffer for 819-line input
@@ -378,9 +381,6 @@ class VHSDecode(ldd.LDdecode):
         self.fields_written += 1
 
     def close(self):
-        if self.decodethread and self.decodethread.is_alive():
-            self.decodethread.join()
-            self.decodethread = None
         if self.rf.options.write_chroma:
             setattr(self, "outfile_chroma", None)
 
@@ -400,7 +400,7 @@ class VHSDecode(ldd.LDdecode):
             #    # Make sure we don't fail if the last attempted field failed to decode
             #    # Might be better to fix this elsewhere.
             #    f = self.prevfield
-            jout = super(VHSDecode, self).build_json()
+            jout = build_json_base(self)
 
             black = jout["videoParameters"]["black16bIre"]
             white = jout["videoParameters"]["white16bIre"]
@@ -431,6 +431,7 @@ class VHSDecode(ldd.LDdecode):
         df_args = None
         f = None
         offset = 0
+        self.threadreturn = {}
 
         if len(self.fieldstack) >= 2:
             ## Done in main files
@@ -445,8 +446,6 @@ class VHSDecode(ldd.LDdecode):
                 self.second_decode = time.time()
 
             if redo:
-                # Drop existing thread
-                self.decodethread = None
 
                 f, offset = self.decodefield(
                     redo, self.mtf_level, self.fieldstack[0], initphase, redo
@@ -456,9 +455,6 @@ class VHSDecode(ldd.LDdecode):
                 redo = None
 
             else:
-                if self.decodethread and self.decodethread.ident:
-                    self.decodethread.join()
-                    self.decodethread = None
 
                 # In non-threaded mode self.threadreturn was filled earlier...
                 # ... but if the first call, this is empty
@@ -493,13 +489,7 @@ class VHSDecode(ldd.LDdecode):
             self.rf.chroma_afc.latchChromaHet()
 
             # decode the next field in a thread so the result is ready for the next iteration
-            if self.numthreads != 0:
-                self.decodethread = threading.Thread(
-                    target=self.decodefield, args=df_args
-                )
-                self.decodethread.start()
-            else:
-                self.decodefield(*df_args)
+            self.decodefield(*df_args)
 
             # process previous run
             if f:
@@ -569,9 +559,6 @@ class VHSDecode(ldd.LDdecode):
             if f is None and offset is None:
                 # EOF, probably
                 return None
-
-            if self.decodethread and not self.decodethread.ident and not redo:
-                self.decodethread.start()
 
         if f is None or f.valid is False:
             return None
