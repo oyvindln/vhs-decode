@@ -1118,7 +1118,7 @@ def refine_linelocs_hsync(field, stdint.uint8_t[::1] linebad, double hsync_thres
                         # TODO: Magic value here, this seem to give be approximately correct results
                         # but may not be ideal for all inputs.
                         # Value based on default sample rate so scale if it's different.
-                        refined_from_right_lineloc = right_cross - normal_hsync_length + (2.25 * (sample_rate_mhz / 40.0))
+                        refined_from_right_lineloc = zc2 - normal_hsync_length + (2.25 * (sample_rate_mhz / 40.0))
                         # Don't use if it deviates too much which could indicate a false positive or non-standard hsync length.
                         if c_abs(refined_from_right_lineloc - linelocs_refined[i]) < (sample_rate_mhz * 2):
                             right_cross = zc2
