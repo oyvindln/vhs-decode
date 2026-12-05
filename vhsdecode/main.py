@@ -33,6 +33,7 @@ from vhsdecode.cmdcommons import (
 )
 from vhsdecode.formats import TAPE_SPEEDS
 from vhsd_rust import check_debug
+from vhsdecode.json_dumper import JSONDumper
 
 supported_tape_formats = {
     "VHS",
@@ -676,6 +677,8 @@ def main(args=None, use_gui=False):
 
         debug_plot = DebugPlot(args.debug_plot)
 
+    extra_options["threads"] = args.threads if not debug_plot else 0
+
     if args.cxadc:
         logger.warning("--cxadc is deprecated! use -f 8fsc instead!")
 
@@ -704,7 +707,6 @@ def main(args=None, use_gui=False):
                 system=system,
                 tape_format=tape_format,
                 doDOD=False,
-                threads=args.threads,
                 inputfreq=sample_freq,
                 level_adjust=args.level_adjust,
                 rf_options=rf_options,
@@ -755,7 +757,6 @@ def main(args=None, use_gui=False):
         system=system,
         tape_format=tape_format,
         doDOD=not args.nodod,
-        threads=args.threads if not debug_plot else 0,
         inputfreq=sample_freq,
         level_adjust=args.level_adjust,
         rf_options=rf_options,
@@ -779,7 +780,7 @@ def main(args=None, use_gui=False):
 
     done = False
 
-    jsondumper = lddu.JSONDumper(vhsd, outname)
+    jsondumper = JSONDumper(vhsd, outname)
 
     def cleanup():
         jsondumper.close()

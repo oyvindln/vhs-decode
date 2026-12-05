@@ -5,6 +5,7 @@ import lddecode.core as ldd
 import lddecode.utils as lddu
 from lddecode.utils import inrange
 from lddecode.utils import hz_to_output_array
+import lddecode
 import matplotlib.pyplot as plt
 
 import vhsdecode.sync as sync
@@ -1006,11 +1007,11 @@ def _run_vblank_state_machine(raw_pulses, line_timings, num_pulses, in_line_len)
 
 class FieldShared:
     def process(self):
-        if self.prevfield:
-            if self.readloc > self.prevfield.readloc:
-                self.field_number = self.prevfield.field_number + 1
+        if self.anchor:
+            if self.readloc > self.anchor.read_location:
+                self.field_number = self.anchor.field_number + 1
             else:
-                self.field_number = self.prevfield.field_number
+                self.field_number = self.anchor.field_number
                 ldd.logger.debug("readloc loc didn't advance.")
         else:
             self.field_number = 0
@@ -1536,13 +1537,14 @@ class FieldShared:
             self.rf.prev_first_hsync_loc = -1
             self.rf.prev_first_hsync_diff = -1
 
-            if hasattr(self.prevfield, "isFirstField"):
-                self.rf.prev_first_field = 1 if self.prevfield.isFirstField else 0
+            if self.anchor is not None:
+                self.rf.prev_first_field = 1 if self.anchor.is_first_field else 0
             else:
                 self.rf.prev_first_field = -1
 
-            if hasattr(self.prevfield, "isProgressiveField"):
-                self.rf.prev_progressive_field = 1 if self.prevfield.isProgressiveField else 0
+            # Not clear if this is actually used
+            if self.anchor is not None:
+                self.rf.prev_progressive_field = 1 if self.anchor.is_progressive_field else 0
             else:
                 self.rf.prev_progressive_field = -1
 
@@ -1795,7 +1797,7 @@ class FieldShared:
             )
 
         if lastline < proclines:
-            if self.prevfield is not None:
+            if self.anchor is not None:
                 ldd.logger.info(
                     "lastline = %s, proclines = %s, meanlinelen = %s, line0loc = %s)",
                     lastline,
