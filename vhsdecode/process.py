@@ -7,6 +7,8 @@ import threading
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 
+# Need to import this first to override FieldAnchor class
+import vhsdecode.field_anchor
 import lddecode.core as ldd
 
 # from lddecode.core import npfft
@@ -424,7 +426,7 @@ class VHSDecode(ldd.LDdecode):
             )
             return None
 
-    def readfield(self, initphase=False):
+    def readfield_b(self, initphase=False):
         done = False
         adjusted = False
         redo = None

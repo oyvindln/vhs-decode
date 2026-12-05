@@ -1195,8 +1195,8 @@ def decode_chroma_phase_rotation(
     )
 
     prev_burst_detected_line = 0
-    if field.prevfield is not None:
-        prev_burst_detected_line = field.prevfield.burst_detected_line
+    if field.anchor is not None:
+        prev_burst_detected_line = field.anchor.burst_detected_line
 
     track_phase, phase_sequence, burst_detected_line, burst_magnitude_avg, burst_phase_avg, even_burst_phase_avg, odd_burst_phase_avg = get_phase_rotation_sequence(
         chroma,
@@ -2051,7 +2051,9 @@ def process_chroma(
         # downscale's shift indexes the input-rate demod data, so convert the
         # delay to input samples.
         chroma_group_delay_samples = chroma_group_delay_s * field.rf.freq_hz
-        chroma, _, _ = ldd.Field.downscale(field, channel="demod_burst", shift=chroma_group_delay_samples * chroma_shift_direction)
+        chroma, _, _ = ldd.Field.downscale(field, channel="demod_burst")
+
+        ########## TODO: This needs to be reimplemented after upstream changes, shift=chroma_group_delay_samples * chroma_shift_direction)
 
         # If chroma AFC is enabled
         if field.rf.do_cafc:

@@ -4,3 +4,9 @@
 [submodule "tests/data"]
 	path = tests/data
 	url = https://github.com/eshaz/vhs-decode-testdata-ci
+[submodule "analogue-video-specifications"]
+	path = analogue-video-specifications
+	url = https://github.com/simoninns/analogue-video-specifications.git
+[submodule "cvbs-file-format-specification"]
+	path = cvbs-file-format-specification
+	url = https://github.com/simoninns/cvbs-file-format-specification
