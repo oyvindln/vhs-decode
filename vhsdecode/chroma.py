@@ -1171,7 +1171,7 @@ def decode_chroma_phase_rotation(
     chroma_rotation=None,
     detect_chroma_track_phase=False,
 ):
-    chroma, _, _ = ldd.Field.downscale(field, channel="demod_burst")
+    chroma = field.downscale_channel("demod_burst")
 
     lineoffset = field.lineoffset + 1
     linesout = field.outlinecount
@@ -2048,12 +2048,12 @@ def process_chroma(
         # TODO: shift amount may need tuning / needs validation
         # The delay is one radian of the colour-under carrier, as a time.
         chroma_group_delay_s = 1.0 / (2.0 * np.pi * field.rf.DecoderParams["color_under_carrier"])
-        # downscale's shift indexes the input-rate demod data, so convert the
-        # delay to input samples.
+        # The shift indexes the input-rate demod data, so convert the delay
+        # to input samples.
         chroma_group_delay_samples = chroma_group_delay_s * field.rf.freq_hz
-        chroma, _, _ = ldd.Field.downscale(field, channel="demod_burst")
-
-        ########## TODO: This needs to be reimplemented after upstream changes, shift=chroma_group_delay_samples * chroma_shift_direction)
+        chroma = field.downscale_channel(
+            "demod_burst", shift=chroma_group_delay_samples * chroma_shift_direction
+        )
 
         # If chroma AFC is enabled
         if field.rf.do_cafc:
