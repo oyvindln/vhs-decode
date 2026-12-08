@@ -7,6 +7,8 @@ import threading
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 
+# Need to import this first to override FieldAnchor class
+import vhsdecode.field_anchor
 import lddecode.core as ldd
 
 # from lddecode.core import npfft
@@ -45,9 +47,9 @@ from vhsdecode.compute_video_filters import (
     CHROMA_AUDIO_NOTCH_Q,
 )
 from vhsdecode import compute_video_filters as cvf
-from vhsdecode.demodcache import DemodCacheTape
 from vhsdecode.rust_utils import sosfiltfilt_rust
 from vhsdecode.dbwriter import DBWriter
+from vhsdecode.json_dumper import build_json_base, FieldInfoJson
 
 
 def is_secam(system: str):
@@ -60,9 +62,9 @@ def _computefilters_dummy(self):
     self.Filters["F05_offset"] = 32
 
 
-def _demodcache_dummy(self, *args, **kwargs):
-    self.ended = True
-    pass
+def _inverse_mtf_log_db_dummy(self, freq_hz):
+    """Override to make init work"""
+    return 1
 
 
 # Superclass to override laserdisc-specific parts of ld-decode with stuff that works for VHS
@@ -80,7 +82,6 @@ class VHSDecode(ldd.LDdecode):
         system="NTSC",
         tape_format="VHS",
         doDOD=True,
-        threads=1,
         inputfreq=40,
         level_adjust=0,
         rf_options={},
@@ -89,17 +90,14 @@ class VHSDecode(ldd.LDdecode):
         field_order_action="detect",
     ):
 
-        # monkey patch init with a dummy to prevent calling set_start_method twice on macos
-        # and not create extra threads.
-        # This is kinda hacky and should be sorted in a better way ideally.
-        temp_init = ldd.DemodCache.__init__
-        ldd.DemodCache.__init__ = _demodcache_dummy
-        self._processing_thread_pool = ThreadPoolExecutor(max_workers=threads + 1)
+        self._processing_thread_pool = ThreadPoolExecutor(max_workers=extra_options.get("threads", 0) + 1)
 
         # HACK - override this in a hacky way for now to skip generating some filters we don't use.
         # including one that requires > 20 mhz sample rate.
         # Have to this inside this class do avoid test issues.
         ldd.RFDecode.computefilters = _computefilters_dummy
+        # Override to skip lasedrdisc mtf stuff
+        ldd.RFDecode.inverse_mtf_log_db = _inverse_mtf_log_db_dummy
 
         if system == "405":
             sys_params_pal_temp = ldd.SysParams_PAL.copy()
@@ -119,10 +117,11 @@ class VHSDecode(ldd.LDdecode):
             analog_audio=False,
             system=vhs_formats.parent_system(system),
             doDOD=doDOD,
-            threads=threads,
             inputfreq=inputfreq,
             extra_options=extra_options,
         )
+
+        self.fieldinfo = FieldInfoJson()
 
         if system == "819":
             # We need a larger buffer for 819-line input
@@ -153,16 +152,6 @@ class VHSDecode(ldd.LDdecode):
         self.rf.decoder = self
         self.FieldClass = field_class_from_formats(system, tape_format)
 
-        # Restore init functino now that superclass constructor is finished.
-        ldd.DemodCache.__init__ = temp_init
-
-        self.demodcache = DemodCacheTape(
-            self.rf,
-            self.infile,
-            self.freader,
-            self.rf_opts,
-            num_worker_threads=self.numthreads,
-        )
 
         self._db_writer = DBWriter(fname_out) if extra_options.get("write_db") else None
         self.dbconn = None
@@ -394,9 +383,6 @@ class VHSDecode(ldd.LDdecode):
         self.fields_written += 1
 
     def close(self):
-        if self.decodethread and self.decodethread.is_alive():
-            self.decodethread.join()
-            self.decodethread = None
         if self.rf.options.write_chroma:
             setattr(self, "outfile_chroma", None)
 
@@ -416,7 +402,7 @@ class VHSDecode(ldd.LDdecode):
             #    # Make sure we don't fail if the last attempted field failed to decode
             #    # Might be better to fix this elsewhere.
             #    f = self.prevfield
-            jout = super(VHSDecode, self).build_json()
+            jout = build_json_base(self)
 
             black = jout["videoParameters"]["black16bIre"]
             white = jout["videoParameters"]["white16bIre"]
@@ -445,13 +431,14 @@ class VHSDecode(ldd.LDdecode):
             )
             return None
 
-    def readfield(self, initphase=False):
+    def readfield_b(self, initphase=False):
         done = False
         adjusted = False
         redo = None
         df_args = None
         f = None
         offset = 0
+        self.threadreturn = {}
 
         if len(self.fieldstack) >= 2:
             ## Done in main files
@@ -466,8 +453,6 @@ class VHSDecode(ldd.LDdecode):
                 self.second_decode = time.time()
 
             if redo:
-                # Drop existing thread
-                self.decodethread = None
 
                 f, offset = self.decodefield(
                     redo, self.mtf_level, self.fieldstack[0], initphase, redo
@@ -477,9 +462,6 @@ class VHSDecode(ldd.LDdecode):
                 redo = None
 
             else:
-                if self.decodethread and self.decodethread.ident:
-                    self.decodethread.join()
-                    self.decodethread = None
 
                 # In non-threaded mode self.threadreturn was filled earlier...
                 # ... but if the first call, this is empty
@@ -514,13 +496,7 @@ class VHSDecode(ldd.LDdecode):
             self.rf.chroma_afc.latchChromaHet()
 
             # decode the next field in a thread so the result is ready for the next iteration
-            if self.numthreads != 0:
-                self.decodethread = threading.Thread(
-                    target=self.decodefield, args=df_args
-                )
-                self.decodethread.start()
-            else:
-                self.decodefield(*df_args)
+            self.decodefield(*df_args)
 
             # process previous run
             if f:
@@ -581,7 +557,6 @@ class VHSDecode(ldd.LDdecode):
                             self.rf.DecoderParams["vsync_ire"] = vsync_ire
 
                 if adjusted is False and redo:
-                    self.demodcache.flush_demod()
                     adjusted = True
                     self.fdoffset = redo
                 else:
@@ -591,9 +566,6 @@ class VHSDecode(ldd.LDdecode):
             if f is None and offset is None:
                 # EOF, probably
                 return None
-
-            if self.decodethread and not self.decodethread.ident and not redo:
-                self.decodethread.start()
 
         if f is None or f.valid is False:
             return None

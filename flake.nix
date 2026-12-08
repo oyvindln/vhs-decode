@@ -108,6 +108,7 @@
             description = "Software defined LaserDisc and videotape decoder";
             homepage = "https://github.com/oyvindln/vhs-decode";
             license = licenses.gpl3Plus;
+            mainProgram = "vhs-decode";
             maintainers = [ ];
           };
         };
@@ -146,6 +147,18 @@
           ld-ldf-reader-py = {
             type = "app";
             program = "${vhs-decode}/bin/ld-ldf-reader-py";
+          };
+          ld-cut = {
+            type = "app";
+            program = "${vhs-decode/bin/ld-cut";
+          };
+          ld-compress = {
+            type = "app";
+            program = "${vhs-decode}/bin/ld-compress";
+          };
+          ld-lds-converter-py = {
+            type = "app";
+            program = "${vhs-decode}/bin/ld-lds-converter-py";
           };
         };
         

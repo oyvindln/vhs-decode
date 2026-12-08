@@ -1,0 +1,1593 @@
+# Faults the VITS conformance lane is allowed to still find
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 ld-decode contributors
+#
+# One entry per failing check per capture.  A listed check reports KNOWN and
+# does not fail the build; everything else about the list is arranged to make
+# it shrink.  See analysis/vits_deviations.py for the contract, and
+# docs/technical/vits-conformance.md for how to work with it.
+#
+#   check       the identifier vits_conformance.py gives the check
+#   capture     the radius cut it was measured on
+#   field_line  which line, and parity which field: a capture carrying its
+#               multiburst on three lines of both parities makes the same
+#               check six times, and they are six different measurements
+#   measured    what it read when the entry was written, with its unit.
+#               Documentation, never compared against
+#   band_used   how much of what it was allowed the deviation spent, where
+#               1.00 sits exactly on the limit
+#   ceiling     the most it may spend before the build goes red.  Recorded at
+#               1.10x band_used, so run-to-run jitter is not a failure and a
+#               fault getting worse still is
+#   owner       the planned work that closes it and deletes this entry
+#
+# Fixing a fault means deleting its entries in the same change: a check the
+# list says fails and that now passes fails the build.
+#
+# Every entry here was measured at the gated default (four fields coherently
+# averaged per parity; differential gain and phase instead pool per-field
+# zone readings across up to 48 fields per parity, see
+# _pooled_differential_zones in vits_conformance.py - the differential
+# figures are max-spread statistics, and per-field noise only ever inflates
+# them), from a decode forced to --exact-speculation.  That
+# flag is what makes the figures mean anything on a machine other than the one
+# that recorded them: without it the CVBS bytes depend on the thread count,
+# which defaults to min(max(cpu_count - 2, 1), 10) and so differs between a
+# developer machine and a CI runner.  The first CI run of the sweep failed on
+# exactly that, two entries recorded at 10 threads being read at 2.  Re-record
+# with the same flag the sweep uses, or the ceilings will not survive the
+# journey; see cmake_modules/LdDecodeTests.cmake.
+
+# dolby-surround-side1-inner (NTSC): 1 of its checks fails.
+
+[[deviation]]
+capture = "dolby-surround-side1-inner"
+check = "ntsc-ntc7-composite/pulse_2t"
+field_line = 20
+parity = "first"
+measured = 90.537
+unit = "IRE"
+band_used = 4.73
+ceiling = 5.20
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+
+# dolby-surround-side1-middle (NTSC): 2 of its checks fail.
+
+[[deviation]]
+capture = "dolby-surround-side1-middle"
+check = "ntsc-ntc7-composite/pulse_2t"
+field_line = 20
+parity = "first"
+measured = 91.997
+unit = "IRE"
+band_used = 4.00
+ceiling = 4.40
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "dolby-surround-side1-middle"
+check = "ntsc-ntc7-composite/pulse_12t5_luma"
+field_line = 20
+parity = "first"
+measured = 48.239
+unit = "IRE"
+band_used = 1.17
+ceiling = 1.29
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+
+# dolby-surround-side1-outer (NTSC): 2 of its checks fail.
+
+[[deviation]]
+capture = "dolby-surround-side1-outer"
+check = "ntsc-ntc7-composite/pulse_2t"
+field_line = 20
+parity = "first"
+measured = 91.200
+unit = "IRE"
+band_used = 4.40
+ceiling = 4.84
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "dolby-surround-side1-outer"
+check = "gain_ratio/NTSC"
+parity = "first"
+measured = 0.187
+unit = "ratio"
+band_used = 1.34
+ceiling = 1.48
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Luminance and chrominance are not scaled by the same factor, so the ratio between the colour bar and its luminance reference is out even where each level passes on its own."
+
+
+# domesday-ds1-community-north-outer (PAL): 5 of its checks fail.
+
+[[deviation]]
+capture = "domesday-ds1-community-north-outer"
+check = "pal-its-field1/pulse_2t"
+field_line = 19
+parity = "first"
+measured = 88.599
+unit = "IRE"
+band_used = 3.98
+ceiling = 4.38
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "domesday-ds1-community-north-outer"
+check = "pal-multiburst-field1/packet_6"
+field_line = 20
+parity = "first"
+measured = 12.397
+unit = "IRE"
+band_used = 4.09
+ceiling = 4.50
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "domesday-ds1-community-north-outer"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 20
+parity = "first"
+measured = -6.976
+unit = "dB"
+band_used = 5.58
+ceiling = 6.14
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "domesday-ds1-community-north-outer"
+check = "pal-multiburst-field1/packet_4/response"
+field_line = 20
+parity = "first"
+measured = 1.381
+unit = "dB"
+band_used = 1.11
+ceiling = 1.22
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Where in the opening fields the 2T servo takes its second step.  The warm-up now writes once the fields decoded at the servo's level agree with it - 7 frames here, where it used to run its 20-frame budget - and the first frame goes out with the same parameters as before (MTF -0.610, chroma strength 0.000).  The pool the decode then carries is smaller, so the servo's step to -1.0 lands at field 6 rather than field 12, inside the four fields per parity the conformance average reads, and the extra HF lift reads at 4.0 MHz (1.07 dB before).  See docs/technical/vits-servos.md, \"Calibrating before the first frame\"."
+
+[[deviation]]
+capture = "domesday-ds1-community-north-outer"
+check = "pal-its-field2/pulse_2t"
+field_line = 19
+parity = "second"
+measured = 92.417
+unit = "IRE"
+band_used = 2.45
+ceiling = 2.69
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+
+# domesday-ds2-community-north-inner (PAL): 5 of its checks fail.
+
+[[deviation]]
+capture = "domesday-ds2-community-north-inner"
+check = "pal-multiburst-field1/packet_6"
+field_line = 20
+parity = "first"
+measured = 8.682
+unit = "IRE"
+band_used = 4.96
+ceiling = 5.45
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md.  Re-recorded when the chroma blowout on this capture was fixed: the earlier figure was read off a decode whose whole chroma band ran +3.6 dB at 4.0 MHz and +4.0 dB at 4.8, and the same boost was lifting this packet by about 6 dB with it.  With the band levelled (packets 1-5 now flat within 0.6 dB) what is left is the disc's own band-edge loss, unflattered; the correction that levelled the band is measured at the subcarrier and the inverse-MTF curve it rides deepens above it, so 5.8 MHz gets 7.8 dB of a cut worth 4.6 dB at 4.43."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-inner"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 20
+parity = "first"
+measured = -10.067
+unit = "dB"
+band_used = 8.05
+ceiling = 8.86
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\".  Re-recorded when the chroma blowout on this capture was fixed: the earlier figure was read off a decode whose whole chroma band ran +3.6 dB at 4.0 MHz and +4.0 dB at 4.8, and the same boost was lifting this packet by about 6 dB with it.  With the band levelled (packets 1-5 now flat within 0.6 dB) what is left is the disc's own band-edge loss, unflattered; the correction that levelled the band is measured at the subcarrier and the inverse-MTF curve it rides deepens above it, so 5.8 MHz gets 7.8 dB of a cut worth 4.6 dB at 4.43."
+
+
+[[deviation]]
+capture = "domesday-ds2-community-north-inner"
+check = "pal-multiburst-field2/chroma_bar_100"
+field_line = 20
+parity = "second"
+measured = 41.745
+unit = "IRE"
+band_used = 1.27
+ceiling = 1.40
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The chroma strength the first frame is written at.  The warm-up waits for the 2T servo to settle and writes after 12.5 frames with the multiburst chroma-band ceiling at -1.292.  Re-recorded (42.695 -> 41.745) when the PAL pilot line lock stopped doubling the disc's speed error: the line positions moved by up to 0.1 samples, the 2T servo's path moved with them, and it now settles at -0.922 inside its dead-band where it used to step to its -1.0 limit, under less chroma-band lift.  See docs/technical/vits-servos.md, \"Calibrating before the first frame\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-inner"
+check = "pal-multiburst-field1/packet_5"
+field_line = 20
+parity = "first"
+measured = 25.511
+unit = "IRE"
+band_used = 1.04
+ceiling = 1.15
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 4.8 MHz packet, read under the MTF level the 2T servo settles at.  BBC Domesday DD86-DS2 sits at the thresholds of three coupled loops; since the PAL pilot line lock stopped doubling the disc's speed error the servo settles at -0.922, inside its dead-band of the -1.0 limit it used to reach, and the packet loses the last 0.4 IRE of pre-demod HF lift (25.92 -> 25.51).  See docs/technical/vits-servos.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-inner"
+check = "pal-its-field2/pulse_2t"
+field_line = 19
+parity = "second"
+measured = 97.881
+unit = "IRE"
+band_used = 1.21
+ceiling = 1.33
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse under the MTF level the 2T servo settles at.  The two PAL ITS variants on this disc read about 3 IRE apart (field 1 100.8, field 2 97.9), and the servo centres between them; since the PAL pilot line lock stopped doubling the disc's speed error it settles at -0.922 instead of -1.0, which lowers both by about 1 IRE and takes field 2 past its band.  See docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+# domesday-ds2-community-north-middle (PAL): 9 of its checks fail.
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-its-field1/pulse_2t"
+field_line = 19
+parity = "first"
+measured = 88.212
+unit = "IRE"
+band_used = 4.93
+ceiling = 5.42
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\". Worst of the family: the optical MTF curve correction costs the 2T pulse about a third more band on the Domesday PAL cuts that carry this line, 3.19 to 4.15 on ds1-outer and 5.97 to 8.11 here; see docs/technical/vits-servos.md, \"The curve the correction rides\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-multiburst-field1/packet_6"
+field_line = 20
+parity = "first"
+measured = 14.020
+unit = "IRE"
+band_used = 3.72
+ceiling = 4.09
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-multiburst-field1/packet_4/response"
+field_line = 20
+parity = "first"
+measured = 1.715
+unit = "dB"
+band_used = 1.37
+ceiling = 1.51
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "BBC Domesday DD86-DS2 sits at the thresholds of three coupled loops - the 2T servo's MTF level, the multiburst EQ and the inverse-MTF chroma-band ceiling.  Reading the multiburst packets over their own steady interior (metrics._packet_interior) moves the EQ's 2 MHz anchor and the ceiling by a few hundredths of a dB here, and that is enough to send the 2T servo to its -1.0 limit at middle radius (the extra pre-demod HF lift reads at 4-4.8 MHz and in the chrominance) and the ceiling 0.03 strength units lower at outer radius.  The inner cut moves the other way and passes three checks it failed.  See docs/technical/vits-servos.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-multiburst-field1/packet_5/response"
+field_line = 20
+parity = "first"
+measured = 1.513
+unit = "dB"
+band_used = 1.21
+ceiling = 1.33
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T servo, the multiburst EQ and the inverse-MTF chroma-band ceiling are three coupled loops on BBC Domesday DD86-DS2, and the 4.0 and 4.8 MHz packets straddling the subcarrier read with the chrominance.  With each field pooled once (decoder.pool_reading) the 2T servo stops at -0.86 at middle radius, where it used to run to its -1.0 limit, and the chroma strength fed forward with it leaves the chroma band 0.47 dB higher: the 4.8 MHz packet reads 1.51 dB over the 1 MHz reference where it read 1.06.  See docs/technical/vits-servos.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 20
+parity = "first"
+measured = -5.651
+unit = "dB"
+band_used = 4.52
+ceiling = 4.97
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-its-field2/staircase_subcarrier/differential_gain"
+field_line = 19
+parity = "second"
+measured = 0.119
+unit = "fraction"
+band_used = 1.13
+ceiling = 1.24
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "The DG corrector's PAL estimator reads this cut's slope at +0.0012 to +0.0013/IRE, under the 0.0015 at which PAL engages, so it is left uncorrected; the conformance checker's own fit puts it nearer the limit, the under-read the engage threshold allows for on GGV1011.  It passed only while each servo's pool held the calibration pass's fields twice, which carried the median over the line.  See docs/technical/vits-servos.md, \"4. Chroma differential gain and phase\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-multiburst-field2/ceiling/saturation"
+field_line = 20
+parity = "second"
+measured = 108.339
+unit = "percent"
+band_used = 1.07
+ceiling = 1.18
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "BBC Domesday DD86-DS2 sits at the thresholds of three coupled loops - the 2T servo's MTF level, the multiburst EQ and the inverse-MTF chroma-band ceiling.  Reading the multiburst packets over their own steady interior (metrics._packet_interior) moves the EQ's 2 MHz anchor and the ceiling by a few hundredths of a dB here, and that is enough to send the 2T servo to its -1.0 limit at middle radius (the extra pre-demod HF lift reads at 4-4.8 MHz and in the chrominance) and the ceiling 0.03 strength units lower at outer radius.  The inner cut moves the other way and passes three checks it failed.  See docs/technical/vits-servos.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "pal-multiburst-field2/chroma_nonlinearity"
+field_line = 20
+parity = "second"
+measured = 0.123
+unit = "fraction"
+band_used = 1.23
+ceiling = 1.35
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Chrominance gain is not constant across the amplitudes the multiburst presents."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-middle"
+check = "gain_ratio/PAL"
+parity = "second"
+measured = 0.328
+unit = "ratio"
+band_used = 1.29
+ceiling = 1.42
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T servo, the multiburst EQ and the inverse-MTF chroma-band ceiling are three coupled loops on BBC Domesday DD86-DS2, and the colour bars against the luminance bar read where they settle.  With each field pooled once (decoder.pool_reading) the 2T servo stops at -0.86 at middle radius, where it used to run to its -1.0 limit; the chroma strength takes 3.23 dB per MTF unit fed forward at every adoption, so the 0.14 it no longer travels leaves the chrominance 0.47 dB higher, 0.311 to 0.328 against the 0.300 nominal.  See docs/technical/vits-servos.md."
+
+
+# domesday-ds2-community-north-outer (PAL): 8 of its checks fail.
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "pal-its-field1/pulse_2t"
+field_line = 19
+parity = "first"
+measured = 92.268
+unit = "IRE"
+band_used = 2.64
+ceiling = 2.90
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "pal-its-field1/pulse_20t_luma"
+field_line = 19
+parity = "first"
+measured = 53.683
+unit = "IRE"
+band_used = 1.70
+ceiling = 1.87
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "pal-multiburst-field1/packet_6"
+field_line = 20
+parity = "first"
+measured = 16.382
+unit = "IRE"
+band_used = 3.17
+ceiling = 3.48
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 20
+parity = "first"
+measured = -4.249
+unit = "dB"
+band_used = 3.40
+ceiling = 3.74
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "pal-its-field2/pulse_2t"
+field_line = 19
+parity = "second"
+measured = 87.501
+unit = "IRE"
+band_used = 4.59
+ceiling = 5.04
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "pal-multiburst-field2/chroma_bar_60"
+field_line = 20
+parity = "second"
+measured = 25.361
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.13
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "BBC Domesday DD86-DS2 sits at the thresholds of three coupled loops - the 2T servo's MTF level, the multiburst EQ and the inverse-MTF chroma-band ceiling.  Reading the multiburst packets over their own steady interior (metrics._packet_interior) moves the EQ's 2 MHz anchor and the ceiling by a few hundredths of a dB here, and that is enough to send the 2T servo to its -1.0 limit at middle radius (the extra pre-demod HF lift reads at 4-4.8 MHz and in the chrominance) and the ceiling 0.03 strength units lower at outer radius.  The inner cut moves the other way and passes three checks it failed.  See docs/technical/vits-servos.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "pal-multiburst-field2/chroma_bar_100"
+field_line = 20
+parity = "second"
+measured = 41.377
+unit = "IRE"
+band_used = 1.33
+ceiling = 1.46
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "domesday-ds2-community-north-outer"
+check = "gain_ratio/PAL"
+parity = "second"
+measured = 0.262
+unit = "ratio"
+band_used = 1.78
+ceiling = 1.96
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Luminance and chrominance are not scaled by the same factor, so the ratio between the colour bar and its luminance reference is out even where each level passes on its own."
+
+
+# ggv1011-side1-inner (PAL): 5 of its checks fail.
+
+[[deviation]]
+capture = "ggv1011-side1-inner"
+check = "pal-multiburst-field1/packet_6"
+field_line = 13
+parity = "first"
+measured = 10.782
+unit = "IRE"
+band_used = 4.47
+ceiling = 4.92
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1011-side1-inner"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 13
+parity = "first"
+measured = -8.025
+unit = "dB"
+band_used = 6.42
+ceiling = 7.06
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "ggv1011-side1-inner"
+check = "pal-blanked-field1/blanked"
+field_line = 22
+parity = "first"
+measured = 1.107
+unit = "IRE"
+band_used = 1.11
+ceiling = 1.22
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1 IRE of it."
+
+[[deviation]]
+capture = "ggv1011-side1-inner"
+check = "pal-its-field2/staircase_subcarrier/differential_gain"
+field_line = 19
+parity = "second"
+measured = 0.106
+unit = "fraction"
+band_used = 1.01
+ceiling = 1.11
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Chrominance amplitude varies with the luminance it rides on, measured on the modulated staircase."
+
+[[deviation]]
+capture = "ggv1011-side1-inner"
+check = "pal-blanked-field2/blanked"
+field_line = 22
+parity = "second"
+measured = 1.166
+unit = "IRE"
+band_used = 1.17
+ceiling = 1.28
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1 IRE of it."
+
+
+# ggv1011-side1-middle (PAL): 6 of its checks fail.
+
+[[deviation]]
+capture = "ggv1011-side1-middle"
+check = "pal-multiburst-field1/packet_6"
+field_line = 13
+parity = "first"
+measured = 10.156
+unit = "IRE"
+band_used = 4.61
+ceiling = 5.08
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1011-side1-middle"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 13
+parity = "first"
+measured = -8.725
+unit = "dB"
+band_used = 6.98
+ceiling = 7.68
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "ggv1011-side1-middle"
+check = "pal-its-field1/white_reference_bar"
+field_line = 19
+parity = "first"
+measured = 97.370
+unit = "IRE"
+band_used = 1.05
+ceiling = 1.16
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "ggv1011-side1-middle"
+check = "pal-blanked-field1/blanked"
+field_line = 22
+parity = "first"
+measured = 1.093
+unit = "IRE"
+band_used = 1.09
+ceiling = 1.20
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1 IRE of it."
+
+[[deviation]]
+capture = "ggv1011-side1-middle"
+check = "pal-its-field2/white_reference_bar"
+field_line = 19
+parity = "second"
+measured = 97.428
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.13
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "ggv1011-side1-middle"
+check = "pal-blanked-field2/blanked"
+field_line = 22
+parity = "second"
+measured = 1.085
+unit = "IRE"
+band_used = 1.08
+ceiling = 1.19
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1 IRE of it."
+
+
+# ggv1011-side1-outer (PAL): 5 of its checks fail.
+
+[[deviation]]
+capture = "ggv1011-side1-outer"
+check = "pal-multiburst-field1/packet_6"
+field_line = 13
+parity = "first"
+measured = 10.561
+unit = "IRE"
+band_used = 4.52
+ceiling = 4.97
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1011-side1-outer"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 13
+parity = "first"
+measured = -8.523
+unit = "dB"
+band_used = 6.82
+ceiling = 7.50
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "ggv1011-side1-outer"
+check = "pal-blanked-field1/blanked"
+field_line = 22
+parity = "first"
+measured = 1.120
+unit = "IRE"
+band_used = 1.12
+ceiling = 1.23
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1 IRE of it."
+
+[[deviation]]
+capture = "ggv1011-side1-outer"
+check = "pal-its-field2/white_reference_bar"
+field_line = 19
+parity = "second"
+measured = 97.422
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.13
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+[[deviation]]
+capture = "ggv1011-side1-outer"
+check = "pal-blanked-field2/blanked"
+field_line = 22
+parity = "second"
+measured = 1.099
+unit = "IRE"
+band_used = 1.10
+ceiling = 1.21
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1 IRE of it."
+
+
+# ggv1069-side1-inner (NTSC): 17 of its checks fail.
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 22
+parity = "first"
+measured = 25.789
+unit = "IRE"
+band_used = 1.05
+ceiling = 1.16
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 22
+parity = "first"
+measured = 25.536
+unit = "IRE"
+band_used = 1.12
+ceiling = 1.23
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 22
+parity = "first"
+measured = 25.228
+unit = "IRE"
+band_used = 1.19
+ceiling = 1.31
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 23
+parity = "first"
+measured = 25.870
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.14
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 23
+parity = "first"
+measured = 25.245
+unit = "IRE"
+band_used = 1.19
+ceiling = 1.31
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 24
+parity = "first"
+measured = 25.951
+unit = "IRE"
+band_used = 1.01
+ceiling = 1.11
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 24
+parity = "first"
+measured = 25.810
+unit = "IRE"
+band_used = 1.05
+ceiling = 1.15
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 24
+parity = "first"
+measured = 25.196
+unit = "IRE"
+band_used = 1.20
+ceiling = 1.32
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 22
+parity = "second"
+measured = 25.881
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.13
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 22
+parity = "second"
+measured = 25.219
+unit = "IRE"
+band_used = 1.20
+ceiling = 1.31
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 23
+parity = "second"
+measured = 25.786
+unit = "IRE"
+band_used = 1.05
+ceiling = 1.16
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 23
+parity = "second"
+measured = 25.352
+unit = "IRE"
+band_used = 1.16
+ceiling = 1.28
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 23
+parity = "second"
+measured = 24.757
+unit = "IRE"
+band_used = 1.31
+ceiling = 1.44
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_2"
+field_line = 24
+parity = "second"
+measured = 25.950
+unit = "IRE"
+band_used = 1.01
+ceiling = 1.11
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 24
+parity = "second"
+measured = 25.742
+unit = "IRE"
+band_used = 1.06
+ceiling = 1.17
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 24
+parity = "second"
+measured = 25.864
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.14
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 24
+parity = "second"
+measured = 25.323
+unit = "IRE"
+band_used = 1.17
+ceiling = 1.29
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+
+# ggv1069-side1-ldv4300d-inner (NTSC): 21 of its checks fail.
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 22
+parity = "first"
+measured = 25.628
+unit = "IRE"
+band_used = 1.09
+ceiling = 1.20
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 22
+parity = "first"
+measured = 25.393
+unit = "IRE"
+band_used = 1.15
+ceiling = 1.27
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 22
+parity = "first"
+measured = 25.057
+unit = "IRE"
+band_used = 1.24
+ceiling = 1.36
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_2"
+field_line = 23
+parity = "first"
+measured = 25.919
+unit = "IRE"
+band_used = 1.02
+ceiling = 1.12
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 23
+parity = "first"
+measured = 25.575
+unit = "IRE"
+band_used = 1.11
+ceiling = 1.22
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 23
+parity = "first"
+measured = 25.561
+unit = "IRE"
+band_used = 1.11
+ceiling = 1.22
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_2"
+field_line = 24
+parity = "first"
+measured = 25.928
+unit = "IRE"
+band_used = 1.02
+ceiling = 1.12
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 24
+parity = "first"
+measured = 25.004
+unit = "IRE"
+band_used = 1.25
+ceiling = 1.37
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 24
+parity = "first"
+measured = 25.936
+unit = "IRE"
+band_used = 1.02
+ceiling = 1.12
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 24
+parity = "first"
+measured = 24.912
+unit = "IRE"
+band_used = 1.27
+ceiling = 1.40
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 22
+parity = "second"
+measured = 25.292
+unit = "IRE"
+band_used = 1.18
+ceiling = 1.29
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 22
+parity = "second"
+measured = 25.514
+unit = "IRE"
+band_used = 1.12
+ceiling = 1.23
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 22
+parity = "second"
+measured = 24.773
+unit = "IRE"
+band_used = 1.31
+ceiling = 1.44
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_2"
+field_line = 23
+parity = "second"
+measured = 25.849
+unit = "IRE"
+band_used = 1.04
+ceiling = 1.14
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 23
+parity = "second"
+measured = 24.897
+unit = "IRE"
+band_used = 1.28
+ceiling = 1.40
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 23
+parity = "second"
+measured = 25.444
+unit = "IRE"
+band_used = 1.14
+ceiling = 1.25
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 23
+parity = "second"
+measured = 24.360
+unit = "IRE"
+band_used = 1.41
+ceiling = 1.55
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_2"
+field_line = 24
+parity = "second"
+measured = 25.653
+unit = "IRE"
+band_used = 1.09
+ceiling = 1.20
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 24
+parity = "second"
+measured = 25.246
+unit = "IRE"
+band_used = 1.19
+ceiling = 1.31
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 24
+parity = "second"
+measured = 25.944
+unit = "IRE"
+band_used = 1.01
+ceiling = 1.12
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-inner"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 24
+parity = "second"
+measured = 24.941
+unit = "IRE"
+band_used = 1.26
+ceiling = 1.39
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+
+# ggv1069-side1-ldv4300d-middle (NTSC): 1 of its checks fails.
+
+[[deviation]]
+capture = "ggv1069-side1-ldv4300d-middle"
+check = "gain_ratio/NTSC"
+parity = "first"
+measured = 0.217
+unit = "ratio"
+band_used = 1.67
+ceiling = 1.84
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Luminance and chrominance are not scaled by the same factor, so the ratio between the colour bar and its luminance reference is out even where each level passes on its own."
+
+
+# ggv1069-side1-outer (NTSC): 1 of its checks fails.
+
+[[deviation]]
+capture = "ggv1069-side1-outer"
+check = "ntsc-ntc7-composite/pulse_2t"
+field_line = 13
+parity = "first"
+measured = 102.163
+unit = "IRE"
+band_used = 1.08
+ceiling = 1.19
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+
+# industrial-lv-side1-inner (PAL): 5 of its checks fail.
+
+[[deviation]]
+capture = "industrial-lv-side1-inner"
+check = "pal-multiburst-field1/packet_6"
+field_line = 20
+parity = "first"
+measured = 11.803
+unit = "IRE"
+band_used = 4.23
+ceiling = 4.66
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "industrial-lv-side1-inner"
+check = "pal-multiburst-field1/packet_6/frequency"
+field_line = 20
+parity = "first"
+measured = 6.030
+unit = "MHz"
+band_used = 1.69
+ceiling = 1.86
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Centre frequency of a packet the decoder has already lost roughly 8 dB of, so it is the band-edge loss recorded on the same packet's level and response showing up in the estimate rather than a fault of its own. This disc is the first PAL_MULTIBURST_IEC pressing in testdata/ - packets 1 to 5 land within 0.07 MHz of the IEC set - and its top packet reads 6.03 MHz against the 5.8 MHz nominal, consistently at all three radii. analysis/vits_reference.py already records two top nominals 0.1 MHz apart across two pressings; a third is what tells a disc nominal from a measurement bias, and that separation is the work this entry waits on."
+
+[[deviation]]
+capture = "industrial-lv-side1-inner"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 20
+parity = "first"
+measured = -7.868
+unit = "dB"
+band_used = 6.29
+ceiling = 6.92
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "industrial-lv-side1-inner"
+check = "pal-its-field1/pulse_2t"
+field_line = 19
+parity = "first"
+measured = 103.160
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.14
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\".  This disc's two PAL ITS variants carry 2T pulses 4.7 IRE apart (band-limited peaks 103.7 and 99.05), and the 2T servo centres between them, so each sits on its +/-2.5 band.  Which one crosses is decided by the conformance reading taking the highest sample rather than the pulse's peak: at 4fsc the pulse is 3.5 samples wide, so a peak falling between samples reads up to a few percent low, and on PAL's 4-samples-a-frame lattice a line falls at the same sub-sample phase in every frame.  The PAL pilot line lock moving line positions by up to 0.1 samples moved that phase, swapping this entry from field 2 (98.006) to field 1; the band-limited peaks did not change."
+
+[[deviation]]
+capture = "industrial-lv-side1-inner"
+check = "gain_ratio/PAL"
+parity = "second"
+measured = 0.277
+unit = "ratio"
+band_used = 1.06
+ceiling = 1.16
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Luminance and chrominance are not scaled by the same factor, so the ratio between the colour bar and its luminance reference is out even where each level passes on its own.  This capture has always sat on the line - 0.2791 against a 0.2785 limit - and the chroma differential-gain corrector moved it the last 0.0007 across.  The corrector anchors at the nominal 50 IRE the chroma reference rides on, where its gain is exactly 1; this capture's grey pedestal decodes at 51.1 IRE, so the reference sees 0.22 percent of correction it was meant to be exempt from.  Bought for differential gain 0.208 -> 0.008 and differential phase 6.7 -> 3.1 degrees on the same field, so the trade is not close; closing this entry means anchoring the corrector on the measured pedestal rather than the nominal, which couples it to the luma level servo."
+
+
+# industrial-lv-side1-middle (PAL): 4 of its checks fail.
+
+[[deviation]]
+capture = "industrial-lv-side1-middle"
+check = "pal-its-field1/pulse_2t"
+field_line = 19
+parity = "first"
+measured = 97.745
+unit = "IRE"
+band_used = 1.05
+ceiling = 1.15
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\". Crossed when clb_findbursts stopped counting empty crossing slots, which corrected this disc's PAL sequence labelling by four fields, so the file now opens on frame 1 and the averaged fields are different ones."
+
+[[deviation]]
+capture = "industrial-lv-side1-middle"
+check = "pal-multiburst-field1/packet_6"
+field_line = 20
+parity = "first"
+measured = 10.836
+unit = "IRE"
+band_used = 4.46
+ceiling = 4.90
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "industrial-lv-side1-middle"
+check = "pal-multiburst-field1/packet_6/frequency"
+field_line = 20
+parity = "first"
+measured = 6.027
+unit = "MHz"
+band_used = 1.67
+ceiling = 1.83
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Centre frequency of a packet the decoder has already lost roughly 8 dB of, so it is the band-edge loss recorded on the same packet's level and response showing up in the estimate rather than a fault of its own. This disc is the first PAL_MULTIBURST_IEC pressing in testdata/ - packets 1 to 5 land within 0.07 MHz of the IEC set - and its top packet reads 6.03 MHz against the 5.8 MHz nominal, consistently at all three radii. analysis/vits_reference.py already records two top nominals 0.1 MHz apart across two pressings; a third is what tells a disc nominal from a measurement bias, and that separation is the work this entry waits on."
+
+[[deviation]]
+capture = "industrial-lv-side1-middle"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 20
+parity = "first"
+measured = -8.743
+unit = "dB"
+band_used = 6.99
+ceiling = 7.69
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+
+# industrial-lv-side1-outer (PAL): 4 of its checks fail.
+
+[[deviation]]
+capture = "industrial-lv-side1-outer"
+check = "pal-multiburst-field1/packet_6"
+field_line = 20
+parity = "first"
+measured = 11.749
+unit = "IRE"
+band_used = 4.24
+ceiling = 4.67
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "industrial-lv-side1-outer"
+check = "pal-multiburst-field1/packet_6/frequency"
+field_line = 20
+parity = "first"
+measured = 6.027
+unit = "MHz"
+band_used = 1.67
+ceiling = 1.84
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Centre frequency of a packet the decoder has already lost roughly 8 dB of, so it is the band-edge loss recorded on the same packet's level and response showing up in the estimate rather than a fault of its own. This disc is the first PAL_MULTIBURST_IEC pressing in testdata/ - packets 1 to 5 land within 0.07 MHz of the IEC set - and its top packet reads 6.03 MHz against the 5.8 MHz nominal, consistently at all three radii. analysis/vits_reference.py already records two top nominals 0.1 MHz apart across two pressings; a third is what tells a disc nominal from a measurement bias, and that separation is the work this entry waits on."
+
+[[deviation]]
+capture = "industrial-lv-side1-outer"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 20
+parity = "first"
+measured = -8.013
+unit = "dB"
+band_used = 6.41
+ceiling = 7.05
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "industrial-lv-side1-outer"
+check = "pal-its-field2/pulse_2t"
+field_line = 19
+parity = "second"
+measured = 103.147
+unit = "IRE"
+band_used = 1.28
+ceiling = 1.41
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\". Crossed when clb_findbursts stopped counting empty crossing slots, which corrected this disc's PAL sequence labelling by four fields, so the file now opens on frame 1 and the averaged fields are different ones.  Re-recorded (102.64 to 103.15) when the warm-up began writing once the 2T servo's level reads back as itself, after 7 frames instead of its 20-frame budget: the first frame carries the same parameters (MTF -0.118), but the smaller pool the decode carries on with takes one more servo step, to -0.225, at field 6, inside the averaged fields.  See docs/technical/vits-servos.md, \"Calibrating before the first frame\"."
+
+
+# The two captures below are not radius cuts.  They are whole captures from
+# testdata/ntsc/ that the conformance lane judges end to end, added so that
+# every gate the sweep enforces is backed by more than one disc image: the
+# FCC multiburst reached CI on ggv1069-side1-inner alone, and a row measured
+# on one cut says nothing about whether its allowance holds.  Entries here
+# are read exactly as the radius ones are.
+
+# ggv-ntsc-mb-v2800 (NTSC): 16 of its checks fail.
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 22
+parity = "first"
+measured = 25.301
+unit = "IRE"
+band_used = 1.17
+ceiling = 1.29
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 22
+parity = "first"
+measured = 24.577
+unit = "IRE"
+band_used = 1.36
+ceiling = 1.49
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 22
+parity = "first"
+measured = 25.515
+unit = "IRE"
+band_used = 1.12
+ceiling = 1.23
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 23
+parity = "first"
+measured = 25.294
+unit = "IRE"
+band_used = 1.18
+ceiling = 1.29
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 23
+parity = "first"
+measured = 25.790
+unit = "IRE"
+band_used = 1.05
+ceiling = 1.16
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 24
+parity = "first"
+measured = 25.356
+unit = "IRE"
+band_used = 1.16
+ceiling = 1.28
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 24
+parity = "first"
+measured = 25.001
+unit = "IRE"
+band_used = 1.25
+ceiling = 1.37
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_6"
+field_line = 24
+parity = "first"
+measured = 25.519
+unit = "IRE"
+band_used = 1.12
+ceiling = 1.23
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's chrominance packets and colour bars read high, and the 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_2"
+field_line = 22
+parity = "second"
+measured = 25.996
+unit = "IRE"
+band_used = 1.00
+ceiling = 1.10
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 22
+parity = "second"
+measured = 25.274
+unit = "IRE"
+band_used = 1.18
+ceiling = 1.30
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 22
+parity = "second"
+measured = 25.399
+unit = "IRE"
+band_used = 1.15
+ceiling = 1.27
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_2"
+field_line = 23
+parity = "second"
+measured = 25.771
+unit = "IRE"
+band_used = 1.06
+ceiling = 1.16
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 23
+parity = "second"
+measured = 25.170
+unit = "IRE"
+band_used = 1.21
+ceiling = 1.33
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 23
+parity = "second"
+measured = 25.686
+unit = "IRE"
+band_used = 1.08
+ceiling = 1.19
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_3"
+field_line = 24
+parity = "second"
+measured = 25.756
+unit = "IRE"
+band_used = 1.06
+ceiling = 1.17
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The FCC multiburst is recorded low on the GGV pressings: the 1.25 MHz reference packet reads 25.7-26.4 IRE against 30, and the 2.0 MHz packet 24.9-26.0 with it - level with the reference to 0.15 dB, so its packet_3/response passes.  The video EQ had lifted 2 MHz by 1.6 dB on a multiburst fit that read that packet 0.7 dB low against the reference, and the lift carried it over its floor; read over its own steady interior (metrics._packet_interior) it asks for 0.4-0.7 dB.  The colour bars on GGV discs are recorded about 14 % low as well."
+
+[[deviation]]
+capture = "ggv-ntsc-mb-v2800"
+check = "ntsc-fcc-multiburst/packet_4"
+field_line = 24
+parity = "second"
+measured = 25.597
+unit = "IRE"
+band_used = 1.10
+ceiling = 1.21
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain on NTSC: the FCC multiburst's chrominance packets and the NTC-7 combination's chrominance zones read low against their nominals, where the PAL sweep records the same path reading high; see docs/technical/vits-radius-baseline.md."
+
+
+# ve-monitor (NTSC): 1 of its checks fails.
+
+[[deviation]]
+capture = "ve-monitor"
+check = "ntsc-ntc7-composite/pulse_2t"
+field_line = 20
+parity = "first"
+measured = 97.726
+unit = "IRE"
+band_used = 1.14
+ceiling = 1.25
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "The 2T pulse and the luminance references it is judged against. Worst allowance in the radius baseline on both systems, and it grows outwards; see docs/technical/vits-radius-baseline.md, \"The 2T pulse was judged against the wrong reference\"."
+
+
+# pal-cvbs (PAL): 6 of its checks fail.  The six-frame ggv-mb-1khz clip the
+# functional lane decodes serially (decode-pal-cvbs, -t 1), not a radius cut.
+# It is shorter than any servo needs to settle, so it carries faults the
+# radius cuts have closed; see the comment on conformance-pal-vits in
+# cmake_modules/LdDecodeTests.cmake.
+
+[[deviation]]
+capture = "pal-cvbs"
+check = "pal-multiburst-field1/packet_4"
+field_line = 13
+parity = "first"
+measured = 25.555
+unit = "IRE"
+band_used = 1.03
+ceiling = 1.14
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain, before any servo has settled: the clip is six frames, and the warm-up writes once its servos agree rather than calibrating from frames it never writes.  The 4.0 MHz packet reads just under its band edge of 25.7 IRE."
+
+[[deviation]]
+capture = "pal-cvbs"
+check = "pal-multiburst-field1/packet_6"
+field_line = 13
+parity = "first"
+measured = 11.097
+unit = "IRE"
+band_used = 4.40
+ceiling = 4.84
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Chroma path gain. The PAL multiburst's 5.8 MHz packet reads low because the top of the band is lost before it is measured; see docs/technical/vits-radius-baseline.md."
+
+[[deviation]]
+capture = "pal-cvbs"
+check = "pal-multiburst-field1/packet_6/response"
+field_line = 13
+parity = "first"
+measured = -7.895
+unit = "dB"
+band_used = 6.32
+ceiling = 6.95
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 5"
+reason = "Frequency response above the band the video EQ servo anchors, where no servo acts and the reading is the static filter chain's. PAL loses roughly 7-8 dB at 5.8 MHz at every radius; see docs/technical/vits-radius-baseline.md, \"The top multiburst packet, and what is left of it\"."
+
+[[deviation]]
+capture = "pal-cvbs"
+check = "pal-blanked-field1/blanked"
+field_line = 22
+parity = "first"
+measured = 1.352
+unit = "IRE"
+band_used = 1.35
+ceiling = 1.49
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1-1.4 IRE of it."
+
+[[deviation]]
+capture = "pal-cvbs"
+check = "pal-its-field2/staircase_subcarrier/differential_gain"
+field_line = 19
+parity = "second"
+measured = 0.154
+unit = "fraction"
+band_used = 1.47
+ceiling = 1.61
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Differential gain from too few fields: six frames give the pooled zone readings little to average, and per-field noise only inflates a max-spread figure.  The pooled figure over a longer stretch of this capture is under the band."
+
+[[deviation]]
+capture = "pal-cvbs"
+check = "pal-blanked-field2/blanked"
+field_line = 22
+parity = "second"
+measured = 1.076
+unit = "IRE"
+band_used = 1.08
+ceiling = 1.18
+owner = "docs-planning/vits-conformance-testing-plan.md Phase 8 task 2"
+reason = "Content is left on lines IEC 60856-1986 9.1.3 requires blanked, around 1.1 IRE of it."

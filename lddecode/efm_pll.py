@@ -1,12 +1,12 @@
 #!/usr/bin/python3
 #
-# efm.py - LDS sample to EFM data processing
+# efm_pll.py - LDS sample to EFM data processing
 # Copyright (C) 2019 Simon Inns
 # Copyright (C) 2019 Adam Sampson
 #
 # This file is part of ld-decode.
 #
-# efm.py is free software: you can redistribute it and/or
+# efm_pll.py is free software: you can redistribute it and/or
 # modify it under the terms of the GNU General Public License as
 # published by the Free Software Foundation, either version 3 of the
 # License, or (at your option) any later version.
@@ -83,6 +83,7 @@ EFM_PLL_spec = [
     ("zcPreviousInput", numba.int16),
     ("delta", numba.float64),
     ("pllResult", numba.int8[:]),
+    ("pllConf", numba.uint8[:]),
     ("pllResultCount", numba.uintp),
     ("basePeriod", numba.float64),
     ("minimumPeriod", numba.float64),
@@ -93,6 +94,14 @@ EFM_PLL_spec = [
     ("refClockTime", numba.float64),
     ("frequencyHysteresis", numba.int32),
     ("tCounter", numba.int8),
+    # Gear-shift / fast-reacquire state (no effect on output unless gearshift == 1)
+    ("gearshift", numba.int8),
+    ("lockCounter", numba.int32),
+    ("lockThreshold", numba.int32),
+    ("phaseGainTrack", numba.float64),
+    ("phaseGainAcq", numba.float64),
+    ("freqStepMul", numba.float64),
+    ("lockErrorFrac", numba.float64),
 ]
 
 
@@ -105,6 +114,9 @@ class EFM_PLL:
 
         # PLL output buffer
         self.pllResult = np.empty(1 << 16, np.int8)
+        # Per-T-value soft-decision confidence (255 = best), parallel to pllResult.
+        # Derived from the loop's residual phase error at each emitted edge.
+        self.pllConf = np.empty(1 << 16, np.uint8)
         self.pllResultCount = 0
 
         # PLL state
@@ -120,6 +132,23 @@ class EFM_PLL:
         self.refClockTime = 0.0
         self.frequencyHysteresis = 0
         self.tCounter = 1
+
+        # --- Gear-shift / fast-reacquire ---------------------------------
+        # When gearshift == 0 the loop is bit-for-bit identical to the
+        # original (phase gain 0.005, frequency step == periodAdjustBase),
+        # so clean captures are unaffected.  When gearshift == 1 the loop
+        # boosts its phase gain and frequency step *only while it is not
+        # locked* (i.e. while the per-edge phase error stays large).  A
+        # clean signal never leaves the locked state, so its output is
+        # still bit-identical; only cold start, post-dropout re-acquire and
+        # marginal-SNR regions see the faster pull-in.
+        self.gearshift = 0
+        self.phaseGainTrack = 0.005  # original steady-state phase gain
+        self.phaseGainAcq = 0.05  # 10x gain while acquiring
+        self.freqStepMul = 20.0  # 20x frequency step while acquiring
+        self.lockErrorFrac = 0.125  # |phase err| < frac*period == "in lock"
+        self.lockThreshold = 24  # consecutive in-lock edges to declare lock
+        self.lockCounter = 24  # start locked: clean startup stays identical
 
     def process(self, inputBuffer):
         """This method performs interpolated zero-crossing detection and stores
@@ -141,6 +170,7 @@ class EFM_PLL:
         # Ensure the PLL result buffer is big enough, and clear it
         if len(self.pllResult) < len(inputBuffer):
             self.pllResult = np.empty(len(inputBuffer), np.int8)
+            self.pllConf = np.empty(len(inputBuffer), np.uint8)
         self.pllResultCount = 0
 
         for curr in inputBuffer:
@@ -166,6 +196,13 @@ class EFM_PLL:
 
         return self.pllResult[: self.pllResultCount]
 
+    def conf_view(self):
+        """uint8 confidences, 1:1 with the last process() result (a view).
+
+        Same accessor as EFMTimingDemod.conf_view, so decoder._process_efm
+        can use either demodulator without caring which it holds."""
+        return self.pllConf[: self.pllResultCount]
+
     def pushEdge(self, sampleDelta):
         """Called when a ZC happens on a sample number."""
 
@@ -181,7 +218,30 @@ class EFM_PLL:
                 self.tCounter += 1
             else:
                 edgeDelta = sampleDelta - (nextTime - self.currentPeriod / 2.0)
-                self.phaseAdjust = edgeDelta * 0.005
+
+                # Gear-shift: while not locked, pull in phase/frequency
+                # harder.  acquiring is always False when gearshift == 0 or
+                # when the loop is locked, so steady-state output is unchanged.
+                acquiring = self.gearshift == 1 and self.lockCounter < self.lockThreshold
+                if acquiring:
+                    phaseGain = self.phaseGainAcq
+                    freqStep = self.periodAdjustBase * self.freqStepMul
+                else:
+                    phaseGain = self.phaseGainTrack
+                    freqStep = self.periodAdjustBase
+
+                self.phaseAdjust = edgeDelta * phaseGain
+
+                # Track lock: a run of small phase errors == locked; any
+                # large error (cold start, dropout, marginal SNR) drops us
+                # back to acquiring so the boosted gains re-engage.
+                if (edgeDelta < self.lockErrorFrac * self.currentPeriod) and (
+                    edgeDelta > -self.lockErrorFrac * self.currentPeriod
+                ):
+                    if self.lockCounter < self.lockThreshold:
+                        self.lockCounter += 1
+                else:
+                    self.lockCounter = 0
 
                 # Adjust frequency based on error
                 if edgeDelta < 0:
@@ -199,15 +259,15 @@ class EFM_PLL:
 
                 # Update the reference clock?
                 if self.frequencyHysteresis < -1.0 or self.frequencyHysteresis > 1.0:
-                    aper = self.periodAdjustBase * edgeDelta / self.currentPeriod
+                    aper = freqStep * edgeDelta / self.currentPeriod
 
                     # If there's been a substantial gap since the last edge (e.g.
                     # a dropout), edgeDelta can be very large here, so we need to
                     # limit how much of an adjustment we're willing to make
-                    if aper < -self.periodAdjustBase:
-                        aper = -self.periodAdjustBase
-                    elif aper > self.periodAdjustBase:
-                        aper = self.periodAdjustBase
+                    if aper < -freqStep:
+                        aper = -freqStep
+                    elif aper > freqStep:
+                        aper = freqStep
 
                     self.currentPeriod += aper
 
@@ -217,6 +277,13 @@ class EFM_PLL:
                         self.currentPeriod = self.maximumPeriod
 
                 self.pllResult[self.pllResultCount] = self.tCounter
+                # Soft-decision confidence: how close this edge fell to the loop's
+                # predicted clock grid.  |edgeDelta| ~0 -> 255 (trust); approaching
+                # half a bit-period -> 0 (likely mis-timed -> RS erasure candidate).
+                norm = abs(edgeDelta) / (self.currentPeriod * 0.5)
+                if norm > 1.0:
+                    norm = 1.0
+                self.pllConf[self.pllResultCount] = np.uint8(255.0 * (1.0 - norm))
                 self.pllResultCount += 1
 
                 self.tCounter = 1

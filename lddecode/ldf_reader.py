@@ -21,11 +21,19 @@ from pathlib import Path
 try:
     import av
 except ImportError:
-    print("Error: PyAV library not found. Install with: pip install av", file=sys.stderr)
-    sys.exit(1)
+    # Reported by main(); a library import must not exit the interpreter.
+    av = None
 
 
+def packed_s16_bytes(frame):
+    """Return the sample bytes of a packed mono s16 PyAV frame.
 
+    FFmpeg pads each plane's buffer out to its alignment, so bytes(planes[0])
+    carries up to 15 junk samples past the end of any frame whose length is
+    not a multiple of 16 -- the short last frame of a capture, at least.
+    Only the first frame.samples * 2 bytes are audio.
+    """
+    return bytes(frame.planes[0])[: frame.samples * 2]
 
 
 class LdfReader:
@@ -93,9 +101,12 @@ class LdfReader:
                         seek_time = 0
                     self.container.seek(seek_time, any_frame=True)
                 except Exception as e:
+                    # Keep start_offset: decoding carries on from wherever
+                    # the container is, and the pts check in
+                    # _decode_packets still skips up to the requested sample
+                    # (or refuses if the failed seek already passed it).
                     if self.debug:
-                        print(f"Seek failed, starting from beginning: {e}", file=sys.stderr)
-                    self.start_offset = 0
+                        print(f"Seek failed, decoding forward instead: {e}", file=sys.stderr)
 
             # Decode and write frames
             if not self._decode_packets():
@@ -157,8 +168,12 @@ class LdfReader:
         """
         try:
             samples_written = 0
+            # Sample position just past the last decoded frame, for frames
+            # without a pts (counts skipped frames too, unlike samples_written)
+            next_pts = 0
+            first_frame = True
             resampler = av.audio.resampler.AudioResampler(format='s16', layout='mono')
-            
+
             # Demux and decode frames
             for frame in self.container.decode(audio=0):
                 if frame is None:
@@ -169,7 +184,19 @@ class LdfReader:
                 if frame.pts is not None:
                     current_pts = int(frame.pts * self.audio_stream.time_base * self.audio_stream.sample_rate)
                 else:
-                    current_pts = samples_written
+                    current_pts = next_pts
+                next_pts = current_pts + frame.samples
+
+                # A seek (or failed seek) that landed past the start position
+                # cannot be recovered from without silently starting late
+                if first_frame and current_pts > self.start_offset:
+                    print(
+                        f"Cannot reach start offset {self.start_offset}: "
+                        f"decoding resumed at sample {current_pts}",
+                        file=sys.stderr,
+                    )
+                    return False
+                first_frame = False
 
                 # If we haven't reached the start position, skip this frame
                 if current_pts + frame.samples <= self.start_offset:
@@ -184,7 +211,7 @@ class LdfReader:
                 
                 for resampled_frame in frame_resampled:
                     # Get the raw audio data from the first plane
-                    audio_data = bytes(resampled_frame.planes[0])
+                    audio_data = packed_s16_bytes(resampled_frame)
                     
                     # Calculate byte offset (2 bytes per sample for s16)
                     byte_offset = offset_samples * 2
@@ -224,6 +251,10 @@ def main(args=None):
         from lddecode import __version__
         print(__version__)
         sys.exit(0)
+
+    if av is None:
+        print("Error: PyAV library not found. Install with: pip install av", file=sys.stderr)
+        return 1
     
     parser = argparse.ArgumentParser(
         description='ld-ldf-reader-py - LDF reader tool for ld-decode (Python implementation)\n\n'
@@ -254,7 +285,7 @@ def main(args=None):
         help='Input LDF file'
     )
     
-    args = parser.parse_args()
+    args = parser.parse_args(args)
     
     # Validate start offset
     if args.start_offset < 0:

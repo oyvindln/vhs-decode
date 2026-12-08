@@ -5,6 +5,8 @@ import lddecode.core as ldd
 import lddecode.utils as lddu
 from lddecode.utils import inrange
 from lddecode.utils import hz_to_output_array
+from lddecode.dsp import scale_spline
+import lddecode
 import matplotlib.pyplot as plt
 
 import vhsdecode.sync as sync
@@ -1006,11 +1008,11 @@ def _run_vblank_state_machine(raw_pulses, line_timings, num_pulses, in_line_len)
 
 class FieldShared:
     def process(self):
-        if self.prevfield:
-            if self.readloc > self.prevfield.readloc:
-                self.field_number = self.prevfield.field_number + 1
+        if self.anchor:
+            if self.readloc > self.anchor.read_location:
+                self.field_number = self.anchor.field_number + 1
             else:
-                self.field_number = self.prevfield.field_number
+                self.field_number = self.anchor.field_number
                 ldd.logger.debug("readloc loc didn't advance.")
         else:
             self.field_number = 0
@@ -1138,6 +1140,44 @@ class FieldShared:
         )
         self.track_phase = self.rf.track_phase
         self.track_phase_set = True
+
+    def downscale_channel(self, channel, shift=0.0):
+        """Time-base correct and resample one demodulated video channel to
+        the output sample rate, optionally moved in time.
+
+        This is the resampling ld-decode's Field.downscale does, without
+        the audio, EFM or output scaling, and so without the luma
+        post-processing the downscale overrides below add.
+
+        shift is in input samples: positive reads the channel that much
+        later in the capture, so its content comes out earlier. The luma
+        path is unaffected.
+        """
+        dsout = np.zeros(self.outlinecount * self.outlinelen, dtype=np.float32)
+        outscale = self.inlinelen / self.outlinelen
+        npixels = (self.outlinecount + self.lineoffset + 1) * self.outlinelen
+        breaks, coeffs = self.wow_spline()
+        if shift:
+            # The spline maps expected time to input position, one
+            # polynomial per interval with the constant term last. Raising
+            # every constant term moves all the read positions by shift and
+            # leaves the slope, and so the wow level correction, alone.
+            # On a copy, so luma never sees the shift should the spline
+            # ever be cached.
+            coeffs = coeffs.copy()
+            coeffs[-1] += shift
+        scale_spline(
+            self.data["video"][channel].astype(np.float32, copy=False),
+            dsout,
+            self.outlinelen * (self.lineoffset + 1),
+            np.arange(npixels) * outscale,
+            breaks,
+            coeffs,
+            self.rf.downscale_sinc_lut,
+            self.outlinelen,
+            wow_level_adjust_smoothing=self.wow_level_adjust_smoothing,
+        )
+        return dsout
 
     def downscale(self, final=False, *args, **kwargs):
         dsout, dsaudio, dsefm = super(FieldShared, self).downscale(final=False, *args, **kwargs)
@@ -1536,13 +1576,14 @@ class FieldShared:
             self.rf.prev_first_hsync_loc = -1
             self.rf.prev_first_hsync_diff = -1
 
-            if hasattr(self.prevfield, "isFirstField"):
-                self.rf.prev_first_field = 1 if self.prevfield.isFirstField else 0
+            if self.anchor is not None:
+                self.rf.prev_first_field = 1 if self.anchor.is_first_field else 0
             else:
                 self.rf.prev_first_field = -1
 
-            if hasattr(self.prevfield, "isProgressiveField"):
-                self.rf.prev_progressive_field = 1 if self.prevfield.isProgressiveField else 0
+            # Not clear if this is actually used
+            if self.anchor is not None:
+                self.rf.prev_progressive_field = 1 if self.anchor.is_progressive_field else 0
             else:
                 self.rf.prev_progressive_field = -1
 
@@ -1795,7 +1836,7 @@ class FieldShared:
             )
 
         if lastline < proclines:
-            if self.prevfield is not None:
+            if self.anchor is not None:
                 ldd.logger.info(
                     "lastline = %s, proclines = %s, meanlinelen = %s, line0loc = %s)",
                     lastline,

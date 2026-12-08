@@ -17,37 +17,42 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.6",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Rust",
     "Topic :: Multimedia :: Video",
     "Topic :: Multimedia :: Video :: Capture",
 ]
+requires-python = ">=3.12"
 
 dependencies = [
     "cython",
-    "matplotlib",
+    "av>=8.0",
+    "matplotlib>=3.0",
     "noisereduce>=2.0.0",
     "numba>=0.59",
-    "numpy>=1.24",
+    "numpy>=1.26",
     "scipy>=1.11",
     "setproctitle",
     "sounddevice",
     "soundfile>=0.13.1",
     "soxr",
     "static-ffmpeg",
-    "av",
 ]
 dynamic = ["version"]
 # version = "0.2.1dev0"
 
 [project.optional-dependencies]
+dev = [
+    "jupyter>=1.0",
+    "pandas>=1.0",
+    "pytest>=6.0",
+    "pytest-cov>=2.10",
+]
+docs = [
+    "sphinx>=3.0",
+    "sphinx-rtd-theme>=0.5",
+]
 intel = [ "intel-cmplr-lib-rt", "icc_rt" ]
 hifi_gui = [ "PyQt5>=5.14.1" ]
 hifi_gui_qt6 = [ "PyQt6>=6.4.2" ]
@@ -57,9 +62,13 @@ gnuradio = [ "pyzmq" ]
 test = [ "pytest>=7.0" ]
 
 [project.scripts]
+ld-compress = "lddecode.compress:main"
+ld-cut = "lddecode.cut:main"
 ld-decode = "lddecode.main:main"
 ld-ldf-reader = "lddecode.ldf_reader:main"
 ld-ldf-reader-py = "lddecode.ldf_reader:main"
+ld-lds-converter-py = "lddecode.lds:main"
+ld-find-start = "lddecode.start_finder:main"
 ld-lds-reader = "lddecode.lds_reader:main"
 vhs-decode = "vhsdecode.main:main"
 cvbs-decode = "cvbsdecode.main:main"
@@ -89,22 +98,6 @@ tag_regex = '^(?:v)?(?P<version>\d+(?:\.\d+)*(?:(?:a|b|rc)\d*)?)$'
 [tool.setuptools.package-data]
 lddecode = ["py.typed", "version", "sinc_lut.npz"]
 
-[tool.black]
-line-length = 100
-target-version = ["py311"]
-
-[tool.isort]
-profile = "black"
-line_length = 100
-
-[tool.pylint]
-max-line-length = 100
-
-[tool.mypy]
-python_version = "3.11"
-warn_return_any = true
-warn_unused_configs = true
-
 [[tool.setuptools-rust.ext-modules]]
 # Private Rust extension module to be nested into the Python package
 target = "vhsd_rust"
@@ -119,3 +112,19 @@ markers = [
 # Needed to prevent building for older macos versions not supported by rust - see https://cibuildwheel.pypa.io/en/stable/faq/#building-rust-wheels
 [tool.cibuildwheel.macos.environment]
 MACOSX_DEPLOYMENT_TARGET = "10.12"
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+
+[tool.pylint]
+max-line-length = 100
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true

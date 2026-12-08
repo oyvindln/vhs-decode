@@ -3,7 +3,7 @@
 
 Creates a synthetic RF signal (using the same approach as computedelays)
 and benchmarks demodblock_cpu, which is the core demodulation function
-called by the worker threads in DemodCache.
+called by LDdecode.demod_read.
 
 Usage:
     python3 tools/bench_rf.py [--blocks N] [--system NTSC|PAL] [--audio] [--efm]
@@ -18,8 +18,9 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from lddecode.core import RFDecode
-from lddecode.utils import genwave
+from lddecode.rfdecode import RFDecode
+from lddecode.dsp import genwave
+from lddecode.filters import emphasis_iir, filtfft
 
 
 def make_fake_signal(rf):
@@ -58,10 +59,13 @@ def make_fake_signal(rf):
 
         pos += line_period_samples
 
-    # FM-modulate the baseband signal to produce RF
-    fakeoutput_emp = npfft.ifft(
-        npfft.fft(fakeoutput) * rf.Filters["Fvideo_lpf"] * rf.Filters["Femp"]
-    ).real
+    # FM-modulate the baseband signal to produce RF.  The pre-emphasis is
+    # built here rather than read from rf.Filters: the decoder never applies
+    # it, so it is not one of the filters the bank keeps (see
+    # RFDecode.CONSTRUCTION_ONLY_FILTERS).
+    deemp1, deemp2 = rf.DecoderParams["video_deemp"]
+    femp = filtfft(emphasis_iir(deemp2, deemp1, rf.freq_hz), rf.blocklen)
+    fakeoutput_emp = npfft.ifft(npfft.fft(fakeoutput) * rf.Filters["Fvideo_lpf"] * femp).real
 
     fakesignal = genwave(fakeoutput_emp, rf.freq_hz / 2)
     fakesignal *= 4096
@@ -135,7 +139,7 @@ def bench_substeps(rf, signal, n_blocks):
     steps["2_hilbert_ifft"] = np.array(times)
 
     # Step 3: unwrap_hilbert (phase demodulation)
-    from lddecode.utils import unwrap_hilbert
+    from lddecode.filters import unwrap_hilbert
     indata_fft_filt = indata_fft * rf.Filters["RFVideo"]
     hilbert = npfft.ifft(indata_fft_filt)
     times = []
@@ -195,22 +199,21 @@ def bench_substeps(rf, signal, n_blocks):
             times.append(time.perf_counter() - st)
         steps["5d_FVideoPilot_ifft"] = np.array(times)
 
-    # Step 7: float32 casts + np.rec.array construction + np.roll
+    # Step 7: float32 casts + np.rec.array construction
+    # (np.roll removed: delay compensation is now folded into the freq-domain filters)
     out_video = npfft.ifft(demod_fft * rf.Filters["FVideo"]).real
     out_video05 = npfft.ifft(demod_fft * rf.Filters["FVideo05"]).real
     out_videoburst = npfft.ifft(demod_fft * rf.Filters["FVideoBurst"]).real
     times = []
     for _ in range(n_blocks):
         st = time.perf_counter()
-        ov05 = np.roll(out_video05, -rf.Filters["F05_offset"])
-        ovb = np.roll(out_videoburst, -rf.Filters["FVideoBurst_offset"])
         video_out = np.rec.array(
             [out_video.astype(np.float32), demod.astype(np.float32),
-             ov05.astype(np.float32), ovb.astype(np.float32)],
+             out_video05.astype(np.float32), out_videoburst.astype(np.float32)],
             names=["demod", "demod_raw", "demod_05", "demod_burst"],
         )
         times.append(time.perf_counter() - st)
-    steps["7_roll_cast_recarray"] = np.array(times)
+    steps["7_cast_recarray"] = np.array(times)
 
     # Print results
     print(f"\n=== Substep breakdown ({n_blocks} iterations each) ===")
