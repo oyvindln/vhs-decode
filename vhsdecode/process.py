@@ -425,6 +425,11 @@ class VHSDecode(ldd.LDdecode):
                 # jout["videoParameters"]["isSourcePal"] = True
                 # jout["videoParameters"]["isSourcePalM"] = True
                 jout["videoParameters"]["system"] = "PAL-M"
+            elif is_secam(self.rf.color_system):
+                # The base decoder treats SECAM as 625-line PAL for timing, but
+                # downstream tools need the real system to pick a SECAM chroma
+                # decoder instead of decoding the FM chroma as PAL.
+                jout["videoParameters"]["system"] = self.rf.color_system
 
             jout["videoParameters"]["black16bIre"] = black * (1 - self.level_adjust)
             jout["videoParameters"]["white16bIre"] = white * (1 + self.level_adjust)
