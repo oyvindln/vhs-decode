@@ -24,6 +24,11 @@ def refine_pal_burst_linelocs(
     ):
         return 0.0
 
+    # sync.refine_linelocs_hsync returns a Cython typed memoryview.
+    # NumPy's buffer view supports fancy indexing and writes through to
+    # the original float64 grid, without allocating a separate copy.
+    linelocs = np.asarray(linelocs)
+
     first_line = max(10, burst_detected_line)
     valid = (
         (lines >= first_line) & (lines < len(linelocs) - 1)

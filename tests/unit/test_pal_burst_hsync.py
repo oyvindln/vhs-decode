@@ -68,3 +68,22 @@ def test_no_color_and_random_burst_phase_leave_grid_unchanged():
     assert apply(grid, phase_trend(), np.zeros(len(LINES))) == 0.0
     assert apply(grid, rng.uniform(0, 360, len(LINES))) == 0.0
     np.testing.assert_array_equal(grid, before)
+
+
+def test_buffer_backed_grid_is_refined_in_place():
+    rng = np.random.default_rng(42)
+    original = IDEAL.copy()
+    jitter = rng.normal(0.0, 0.8, len(LINES))
+    original[LINES] += jitter
+    phase_per_input_sample = 360.0 * CARRIER / (INPUT_LINE * 15625.0)
+    phases = phase_trend() + jitter * phase_per_input_sample
+    expected = original.copy()
+    expected_gain = apply(expected, phases)
+    actual = original.copy()
+    # Like the typed memoryview from Cython sync.pyx, this exports a
+    # writable buffer but does not support NumPy advanced indexing.
+    actual_gain = apply(memoryview(actual), phases)
+    assert actual_gain > 0.5
+    assert actual_gain == expected_gain
+    np.testing.assert_array_equal(actual, expected)
+    assert not np.array_equal(actual, original)
