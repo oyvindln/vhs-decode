@@ -27,6 +27,79 @@ def chroma_to_u16(chroma):
         
     return out
 
+@njit(cache=True, nogil=True)
+def pal_output_burst_gains(chroma, outwidth, burstarea, input_peaks, row_indices, first_valid_row, reference):
+    """Measure the output burst RMS and reject unreliable or missing bursts."""
+    edge_lines = 16
+    min_lines = 24
+    max_correction = 4.0
+    start, end = burstarea
+    rows = len(chroma) // outwidth
+    if rows <= 2 * edge_lines or start < 0 or start >= end or end > outwidth or (end - start) % 4:
+        return None
+
+    first = max(first_valid_row, edge_lines)
+    last = rows - edge_lines
+    if last - first < min_lines:
+        return None
+    min_count = max(min_lines, (last - first) // 4)
+    peaks = np.empty(len(input_peaks), dtype=np.float64)
+    peak_count = 0
+    for i in range(len(input_peaks)):
+        row = row_indices[i]
+        peak = input_peaks[i]
+        if first <= row < last and np.isfinite(peak) and peak > 0.0:
+            peaks[peak_count] = peak
+            peak_count += 1
+    if peak_count < min_count:
+        return None
+
+    min_rms = np.median(peaks[:peak_count]) / max_correction
+    if min_rms <= 0.0:
+        return None
+    max_gain = reference / min_rms
+    if not np.isfinite(max_gain) or max_gain <= 0.0:
+        return None
+
+    gains = np.full(len(input_peaks), np.nan, dtype=np.float64)
+    valid = np.empty(len(input_peaks), dtype=np.float64)
+    count = 0
+    for i in range(len(input_peaks)):
+        row = row_indices[i]
+        if not first <= row < last:
+            continue
+        base = row * outwidth
+        p = q = energy = 0.0
+        # The window spans whole four-sample cycles at 4fsc.
+        for j in range(base + start, base + end, 4):
+            a = float(chroma[j])
+            b = float(chroma[j + 1])
+            c = float(chroma[j + 2])
+            d = float(chroma[j + 3])
+            p += a - c
+            q += b - d
+            energy += a * a + b * b + c * c + d * d
+        n = end - start
+        rms = math.sqrt(energy / n)
+        if not np.isfinite(rms) or rms < min_rms or rms <= 0.0:
+            continue
+        coherent = 2.0 * (p * p + q * q) / (n * energy)
+        if not np.isfinite(coherent) or coherent < 0.5:
+            continue
+        gain = min(reference / rms, max_gain)
+        gains[i] = gain
+        valid[count] = gain
+        count += 1
+
+    if count < min_count:
+        return None
+    median = np.median(valid[:count])
+    for i in range(len(gains)):
+        if not np.isfinite(gains[i]):
+            gains[i] = median
+    return gains
+
+
 @njit(cache=False, nogil=True, fastmath=True)
 def chroma_automatic_gain(
     chroma,
@@ -37,7 +110,8 @@ def chroma_automatic_gain(
     lineoffset,
     outwidth,
     smoothing_window=8,
-    k=2.0
+    k=2.0,
+    pal_burstarea=None,
 ):
     burst_count = len(phase_sequence)
 
@@ -58,6 +132,29 @@ def chroma_automatic_gain(
             valid_gains[valid_count] = raw_gain
             valid_amps[valid_count] = current_amp
             valid_count += 1
+
+    # PAL burst_abs_ref is an RMS reference. Measure the actual output
+    # after filtering/comb, rather than the earlier lock's fitted peak.
+    # Leave the existing gain path unchanged when the output burst is
+    # insufficiently reliable, and for all other color systems.
+    if pal_burstarea is not None:
+        input_peaks = np.empty(burst_count, dtype=np.float64)
+        row_indices = np.empty(burst_count, dtype=np.int64)
+        for i in range(burst_count):
+            input_peaks[i] = phase_sequence[i].amplitude
+            row_indices[i] = phase_sequence[i].line_number - lineoffset
+        output_gains = pal_output_burst_gains(
+            chroma, outwidth, pal_burstarea, input_peaks, row_indices,
+            max(0, burst_detected_line - lineoffset), burst_abs_ref,
+        )
+        if output_gains is not None:
+            raw_gains = output_gains
+            valid_count = 0
+            for i in range(burst_count):
+                if phase_sequence[i].line_number >= burst_detected_line:
+                    valid_gains[valid_count] = raw_gains[i]
+                    valid_amps[valid_count] = input_peaks[i]
+                    valid_count += 1
 
     # calculate MAD threshold for gain adjustment
     if valid_count > 0:
@@ -2214,6 +2311,12 @@ def process_chroma(
             uphet = comb_c_pal(uphet, outwidth)
 
     # Chroma AGC
+    rotation = field.rf.DecoderParams.get("chroma_rotation")
+    pal_burstarea = (
+        burstarea
+        if field.rf.color_system == "PAL" and rotation is not None and tuple(rotation) == (0, -1)
+        else None
+    )
     mean_rms, chroma_noise_floor = chroma_automatic_gain(
         uphet,
         field.rf.SysParams["burst_abs_ref"],
@@ -2222,6 +2325,7 @@ def process_chroma(
         math.floor(field.usectooutpx(field.rf.SysParams["hsyncPulseUS"])),
         lineoffset,
         outwidth,
+        pal_burstarea=pal_burstarea,
     )
 
     field.rf.field_averages.chroma_level.push(mean_rms)
