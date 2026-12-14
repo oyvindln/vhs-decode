@@ -27,6 +27,79 @@ def chroma_to_u16(chroma):
         
     return out
 
+@njit(cache=True, nogil=True)
+def pal_output_burst_gains(chroma, outwidth, burstarea, input_peaks, row_indices, first_valid_row, reference):
+    """Measure the output burst RMS and reject unreliable or missing bursts."""
+    edge_lines = 16
+    min_lines = 24
+    max_correction = 4.0
+    start, end = burstarea
+    rows = len(chroma) // outwidth
+    if rows <= 2 * edge_lines or start < 0 or start >= end or end > outwidth or (end - start) % 4:
+        return None
+
+    first = max(first_valid_row, edge_lines)
+    last = rows - edge_lines
+    if last - first < min_lines:
+        return None
+    min_count = max(min_lines, (last - first) // 4)
+    peaks = np.empty(len(input_peaks), dtype=np.float64)
+    peak_count = 0
+    for i in range(len(input_peaks)):
+        row = row_indices[i]
+        peak = input_peaks[i]
+        if first <= row < last and np.isfinite(peak) and peak > 0.0:
+            peaks[peak_count] = peak
+            peak_count += 1
+    if peak_count < min_count:
+        return None
+
+    min_rms = np.median(peaks[:peak_count]) / max_correction
+    if min_rms <= 0.0:
+        return None
+    max_gain = reference / min_rms
+    if not np.isfinite(max_gain) or max_gain <= 0.0:
+        return None
+
+    gains = np.full(len(input_peaks), np.nan, dtype=np.float64)
+    valid = np.empty(len(input_peaks), dtype=np.float64)
+    count = 0
+    for i in range(len(input_peaks)):
+        row = row_indices[i]
+        if not first <= row < last:
+            continue
+        base = row * outwidth
+        p = q = energy = 0.0
+        # The window spans whole four-sample cycles at 4fsc.
+        for j in range(base + start, base + end, 4):
+            a = float(chroma[j])
+            b = float(chroma[j + 1])
+            c = float(chroma[j + 2])
+            d = float(chroma[j + 3])
+            p += a - c
+            q += b - d
+            energy += a * a + b * b + c * c + d * d
+        n = end - start
+        rms = math.sqrt(energy / n)
+        if not np.isfinite(rms) or rms < min_rms or rms <= 0.0:
+            continue
+        coherent = 2.0 * (p * p + q * q) / (n * energy)
+        if not np.isfinite(coherent) or coherent < 0.5:
+            continue
+        gain = min(reference / rms, max_gain)
+        gains[i] = gain
+        valid[count] = gain
+        count += 1
+
+    if count < min_count:
+        return None
+    median = np.median(valid[:count])
+    for i in range(len(gains)):
+        if not np.isfinite(gains[i]):
+            gains[i] = median
+    return gains
+
+
 @njit(cache=False, nogil=True, fastmath=True)
 def chroma_automatic_gain(
     chroma,
@@ -37,7 +110,8 @@ def chroma_automatic_gain(
     lineoffset,
     outwidth,
     smoothing_window=8,
-    k=2.0
+    k=2.0,
+    pal_burstarea=None,
 ):
     burst_count = len(phase_sequence)
 
@@ -58,6 +132,29 @@ def chroma_automatic_gain(
             valid_gains[valid_count] = raw_gain
             valid_amps[valid_count] = current_amp
             valid_count += 1
+
+    # PAL burst_abs_ref is an RMS reference. Measure the actual output
+    # after filtering/comb, rather than the earlier lock's fitted peak.
+    # Leave the existing gain path unchanged when the output burst is
+    # insufficiently reliable, and for all other color systems.
+    if pal_burstarea is not None:
+        input_peaks = np.empty(burst_count, dtype=np.float64)
+        row_indices = np.empty(burst_count, dtype=np.int64)
+        for i in range(burst_count):
+            input_peaks[i] = phase_sequence[i].amplitude
+            row_indices[i] = phase_sequence[i].line_number - lineoffset
+        output_gains = pal_output_burst_gains(
+            chroma, outwidth, pal_burstarea, input_peaks, row_indices,
+            max(0, burst_detected_line - lineoffset), burst_abs_ref,
+        )
+        if output_gains is not None:
+            raw_gains = output_gains
+            valid_count = 0
+            for i in range(burst_count):
+                if phase_sequence[i].line_number >= burst_detected_line:
+                    valid_gains[valid_count] = raw_gains[i]
+                    valid_amps[valid_count] = input_peaks[i]
+                    valid_count += 1
 
     # calculate MAD threshold for gain adjustment
     if valid_count > 0:
@@ -807,6 +904,103 @@ def _get_phase_sequence(
     return chroma_rotation_index, phase_sequence
 
 
+@njit(cache=True, nogil=True)
+def pal_picture_coherence(chroma, outwidth, active, burstarea):
+    """Signed 2H picture coherence; abstain on ambiguous fields."""
+    edge = 20
+    min_pairs = 64
+    rows = len(chroma) // outwidth
+    active_start, active_end = active
+    burst_start, burst_end = burstarea
+    if (rows <= 2 * edge + 2 or active_start < 0 or active_start >= active_end
+        or active_end > outwidth or burst_start < 0 or burst_start >= burst_end
+        or burst_end > outwidth or (burst_end - burst_start) % 4):
+        return None
+
+    burst_powers = np.empty(rows, dtype=np.float64)
+    count = 0
+    for row in range(edge, rows - edge):
+        base = row * outwidth
+        p = q = energy = 0.0
+        for j in range(base + burst_start, base + burst_end, 4):
+            a = float(chroma[j])
+            b = float(chroma[j + 1])
+            c = float(chroma[j + 2])
+            d = float(chroma[j + 3])
+            p += a - c
+            q += b - d
+            energy += a * a + b * b + c * c + d * d
+        n = burst_end - burst_start
+        if np.isfinite(energy) and energy > 0.0 and 2.0 * (p * p + q * q) >= 0.5 * n * energy:
+            burst_powers[count] = energy / n
+            count += 1
+    if count < min_pairs:
+        return None
+    floor = np.median(burst_powers[:count]) * 0.01
+
+    sections = np.empty((3, rows), dtype=np.float64)
+    counts = np.zeros(3, dtype=np.int64)
+    scores = np.empty(rows, dtype=np.float64)
+    count = 0
+    last = rows - edge - 2
+    for row in range(edge, last):
+        aa = bb = ab = 0.0
+        for x in range(active_start, active_end):
+            a = float(chroma[row * outwidth + x])
+            b = float(chroma[(row + 2) * outwidth + x])
+            aa += a * a
+            bb += b * b
+            ab += a * b
+        minimum = floor * (active_end - active_start)
+        if not (np.isfinite(aa) and np.isfinite(bb) and aa > minimum and bb > minimum):
+            continue
+        score = -ab / math.sqrt(aa * bb)
+        if not np.isfinite(score):
+            continue
+        section = (row - edge) * 3 // (last - edge)
+        sections[section, counts[section]] = score
+        counts[section] += 1
+        scores[count] = score
+        count += 1
+
+    if count < min_pairs or np.min(counts) < 16:
+        return None
+    median = np.median(scores[:count])
+    agreeing = np.sum(scores[:count] * median > 0.0)
+    if agreeing * 4 < count * 3:
+        return None
+    for section in range(3):
+        if np.median(sections[section, :counts[section]]) * np.sign(median) < 0.1:
+            return None
+    return median
+
+
+def _pal_picture_prefers_prediction(
+    chroma, heterodyne, lineoffset, outwidth, burstarea, fsc,
+    predicted, proposed, picture_check,
+):
+    active_start, active_end, color_under = picture_check
+
+    def score(sequence):
+        mixed = np.zeros(len(chroma), dtype=np.float32)
+        upconvert_chroma(chroma, mixed, lineoffset, outwidth, sequence, heterodyne)
+        filtered = filter_chroma_fft(mixed, fsc, color_under, 1.3e6, 80.0)
+        return pal_picture_coherence(filtered, outwidth, (active_start, active_end), burstarea)
+
+    # Evaluate the predicted head only if the burst-only proposal is
+    # demonstrably cancelling the useful picture signal at the 2H comb.
+    proposed_score = score(proposed)
+    if proposed_score is None or proposed_score >= -0.3:
+        return False
+    predicted_score = score(predicted)
+    keep = predicted_score is not None and predicted_score > 0.3
+    ldd.logger.debug(
+        "PAL head prediction validation: proposed=%s predicted=%s keep=%s",
+        proposed_score, predicted_score, keep,
+    )
+    return keep
+
+
 def get_phase_rotation_sequence(
     chroma,
     chroma_heterodyne,
@@ -825,6 +1019,7 @@ def get_phase_rotation_sequence(
     enable_color_killer,
     prev_burst_detected_line,
     color_system,
+    pal_picture_check=None,
 ):
     # Detects the correct color-under heterodyne starting phase and rotation direction
     # Additional for NTSC, this function calculates the color burst average for burst-locked TBC later on
@@ -898,8 +1093,8 @@ def get_phase_rotation_sequence(
         flip_track_phase = False
 
     if flip_track_phase:
-        # recalculate with the corrected track rotation
-        chroma_rotation_index, phase_sequence = _get_phase_sequence(
+        # Recalculate with the proposed alternate head.
+        proposed_index, proposed_sequence = _get_phase_sequence(
             chroma,
             chroma_heterodyne,
             chroma_filter,
@@ -917,6 +1112,12 @@ def get_phase_rotation_sequence(
             track_change_threshold,
             color_system
         )
+        if pal_picture_check is None or not _pal_picture_prefers_prediction(
+            chroma, chroma_heterodyne, lineoffset, outwidth, burstarea, fsc,
+            phase_sequence, proposed_sequence, pal_picture_check,
+        ):
+            chroma_rotation_index = proposed_index
+            phase_sequence = proposed_sequence
 
     # calculate the average color phase for even and odd lines
     even_I_total = 0
@@ -1198,6 +1399,31 @@ def decode_chroma_phase_rotation(
     if field.prevfield is not None:
         prev_burst_detected_line = field.prevfield.burst_detected_line
 
+    # Head alternation is a physical property of a continuous VHS recording.
+    # Check only a proposed reversal of that prediction, not acquisition,
+    # explicit head-phase settings, optional head-switch fitting or gaps.
+    pal_picture_check = None
+    prev = field.prevfield
+    if (
+        field.rf.color_system == "PAL"
+        and chroma_rotation is not None and tuple(chroma_rotation) == (0, -1)
+        and not getattr(field.rf, "_track_phase_forced", False)
+        and not detect_chroma_track_phase
+        and not field.rf.options.disable_comb
+        and prev is not None and prev_burst_detected_line != -1
+        and field.isFirstField is not None and prev.isFirstField is not None
+        and field.isFirstField != prev.isFirstField
+        and field.rf.track_phase is not None
+    ):
+        distance = (field.readloc - prev.readloc) / field.rf.decoder.bytes_per_field
+        if 0.9 <= distance <= 1.1:
+            active = field.rf.SysParams["activeVideoUS"]
+            pal_picture_check = (
+                max(0, math.ceil(field.usectooutpx(active[0]))),
+                min(outwidth, math.floor(field.usectooutpx(active[1]))),
+                field.rf.DecoderParams["color_under_carrier"],
+            )
+
     track_phase, phase_sequence, burst_detected_line, burst_magnitude_avg, burst_phase_avg, even_burst_phase_avg, odd_burst_phase_avg = get_phase_rotation_sequence(
         chroma,
         chroma_heterodyne,
@@ -1216,6 +1442,7 @@ def decode_chroma_phase_rotation(
         field.rf.options.enable_color_killer,
         prev_burst_detected_line,
         field.rf.color_system,
+        pal_picture_check=pal_picture_check,
     )
 
     return track_phase, phase_sequence, burst_detected_line, burst_magnitude_avg, burst_phase_avg, even_burst_phase_avg, odd_burst_phase_avg
@@ -2214,6 +2441,12 @@ def process_chroma(
             uphet = comb_c_pal(uphet, outwidth)
 
     # Chroma AGC
+    rotation = field.rf.DecoderParams.get("chroma_rotation")
+    pal_burstarea = (
+        burstarea
+        if field.rf.color_system == "PAL" and rotation is not None and tuple(rotation) == (0, -1)
+        else None
+    )
     mean_rms, chroma_noise_floor = chroma_automatic_gain(
         uphet,
         field.rf.SysParams["burst_abs_ref"],
@@ -2222,6 +2455,7 @@ def process_chroma(
         math.floor(field.usectooutpx(field.rf.SysParams["hsyncPulseUS"])),
         lineoffset,
         outwidth,
+        pal_burstarea=pal_burstarea,
     )
 
     field.rf.field_averages.chroma_level.push(mean_rms)

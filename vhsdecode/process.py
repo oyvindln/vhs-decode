@@ -693,6 +693,7 @@ class VHSRFDecode(ldd.RFDecode):
             else requested_cafc
         )
 
+        self._track_phase_forced = track_phase is not None
         self.track_phase = None
         if track_phase == 0 or track_phase == 1:
             self.track_phase = track_phase

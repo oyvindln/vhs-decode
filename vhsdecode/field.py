@@ -11,6 +11,7 @@ import vhsdecode.sync as sync
 import vhsdecode.formats as formats
 from vhsdecode.doc import detect_dropouts_rf
 from vhsdecode.chroma import decode_chroma, decode_chroma_phase_rotation
+from vhsdecode.burst_hsync import refine_pal_burst_linelocs
 
 from vhsdecode.debug_plot import plot_data_and_pulses
 
@@ -2212,16 +2213,41 @@ class FieldPALShared(FieldShared, ldd.FieldPAL):
                 and self.phase_sequence is not None
                 and self.burst_detected_line != -1  # color killer not active for entire field
             ):
-                FieldPALShared._sync_to_burst(
-                    linelocs,
-                    self.outlinelen,
-                    self.rf.SysParams["fsc_mhz"] * 1e6,
-                    self.fsc_ratio,
-                    self.even_burst_phase_avg,
-                    self.odd_burst_phase_avg,
-                    self.phase_sequence,
-                    self.burst_detected_line,
-                )
+                rotation = self.rf.DecoderParams.get("chroma_rotation")
+                if (
+                    self.rf.color_system == "PAL"
+                    and rotation is not None
+                    and tuple(rotation) == (0, -1)
+                ):
+                    # Use the same fixed-frequency I/Q correlations as the
+                    # Rust burst lock, not the free-frequency burst fit.
+                    # Its phase intercept and center use output coordinates,
+                    # not the input sample positions in linelocs.
+                    carrier = (
+                        self.rf.chroma_afc.getLatchedCC()
+                        if self.rf.do_cafc
+                        else self.rf.DecoderParams["color_under_carrier"]
+                    )
+                    sample_rate = self.outlinelen * 1e6 / self.rf.SysParams["line_period"]
+                    lines = np.array([b.line_number for b in self.phase_sequence], dtype=np.int64)
+                    i = np.array([b.I for b in self.phase_sequence], dtype=np.float64)
+                    q = np.array([b.Q for b in self.phase_sequence], dtype=np.float64)
+                    refine_pal_burst_linelocs(
+                        linelocs, self.outlinelen, sample_rate, carrier,
+                        lines, np.degrees(np.arctan2(q, i)), np.hypot(i, q),
+                        self.burst_detected_line,
+                    )
+                else:
+                    FieldPALShared._sync_to_burst(
+                        linelocs,
+                        self.outlinelen,
+                        self.rf.SysParams["fsc_mhz"] * 1e6,
+                        self.fsc_ratio,
+                        self.even_burst_phase_avg,
+                        self.odd_burst_phase_avg,
+                        self.phase_sequence,
+                        self.burst_detected_line,
+                    )
 
         return linelocs
 

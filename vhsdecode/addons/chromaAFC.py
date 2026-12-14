@@ -292,6 +292,10 @@ class ChromaAFC:
     # which retunes the AFC while that decode runs, cannot change it underneath.
     def latchChromaHet(self):
         self.latched_chroma_heterodyne = self.chroma_heterodyne
+        self.latched_cc_hz = self.getCC()
+
+    def getLatchedCC(self):
+        return self.latched_cc_hz
 
     def getLatchedChromaHet(self):
         return self.latched_chroma_heterodyne
