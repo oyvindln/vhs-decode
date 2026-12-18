@@ -55,29 +55,38 @@ def test_upconvert_chroma_does_not_wrap_early_bursts(lineoffset):
 
 
 BURST_REF = 8.0
+BURST_AREA = (100, 140)
 
 
-def _gained_rows(lineoffset, burst_detected_line):
-    chroma = np.ones(LINESOUT * OUTWIDTH, dtype=np.float32)
+def _gained_rows(lineoffset, burst_detected_line, measure_burst):
+    # Unit amplitude subcarrier, divided out again so the rows hold the gain.
+    samples = np.arange(LINESOUT * OUTWIDTH)
+    subcarrier = np.cos(np.pi / 2 * samples + np.pi / 4).astype(np.float32)
+    chroma = subcarrier.copy()
     # The first entries fall inside the burst blanking around vsync on a real
     # field, so their measured amplitude is tiny and their gain hits the clamp.
     seq = _phase_sequence(amplitude=1.0, vbi_lines=3)
-    chroma_automatic_gain(chroma, BURST_REF, seq, burst_detected_line, 50, lineoffset, OUTWIDTH)
-    return chroma.reshape(LINESOUT, OUTWIDTH)
+    chroma_automatic_gain(
+        chroma, BURST_REF, seq, burst_detected_line, 50, lineoffset, OUTWIDTH, BURST_AREA,
+        chroma if measure_burst else None,
+    )
+    return (chroma / subcarrier).reshape(LINESOUT, OUTWIDTH)
 
 
+@pytest.mark.parametrize("measure_burst", [True, False])
 @pytest.mark.parametrize("lineoffset", [3, 4])
-def test_chroma_agc_does_not_regain_bottom_rows(lineoffset):
-    rows = _gained_rows(lineoffset, burst_detected_line=0)
+def test_chroma_agc_does_not_regain_bottom_rows(lineoffset, measure_burst):
+    rows = _gained_rows(lineoffset, burst_detected_line=0, measure_burst=measure_burst)
     # Every row gets the single clamped gain of BURST_REF / 1.0; wrapped
     # entries used to apply a second gain on top to the bottom rows.
     np.testing.assert_allclose(rows, BURST_REF, rtol=1e-5)
 
 
+@pytest.mark.parametrize("measure_burst", [True, False])
 @pytest.mark.parametrize("lineoffset", [3, 4])
-def test_chroma_agc_colour_killer_does_not_blank_bottom_rows(lineoffset):
+def test_chroma_agc_colour_killer_does_not_blank_bottom_rows(lineoffset, measure_burst):
     burst_detected_line = 6
-    rows = _gained_rows(lineoffset, burst_detected_line)
+    rows = _gained_rows(lineoffset, burst_detected_line, measure_burst)
     first_coloured_row = burst_detected_line - lineoffset
     assert not rows[:first_coloured_row].any()
     np.testing.assert_allclose(rows[first_coloured_row:], BURST_REF, rtol=1e-5)

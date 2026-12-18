@@ -135,6 +135,6 @@ def get_sysparams_pal_video2000(sysparams_pal: dict, tape_speed: int = 0) -> dic
     # The value is eyeballed to give ok chroma level as of now, needs to be tweaked.
     # This has to be low enough to avoid clipping, so we have to
     # tell the chroma decoder to boost it by a bit afterwards.
-    sysparams["burst_abs_ref"] = 10000
+    sysparams["burst_abs_ref"] = 7800
 
     return sysparams

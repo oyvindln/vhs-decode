@@ -27,6 +27,25 @@ def chroma_to_u16(chroma):
         
     return out
 
+@njit(cache=True, nogil=True, fastmath=True)
+def _burst_amplitude(burst):
+    """Least-squares amplitude of a 4fsc sampled subcarrier burst.
+
+    Over whole cycles the fit reduces to these differences, which also cancel DC.
+    """
+    num_samples = len(burst) - len(burst) % 4
+    if num_samples == 0:
+        return 0.0
+
+    I = 0.0
+    Q = 0.0
+    for k in range(0, num_samples, 4):
+        I += burst[k] - burst[k + 2]
+        Q += burst[k + 1] - burst[k + 3]
+
+    return 2.0 * math.sqrt(I * I + Q * Q) / num_samples
+
+
 @njit(cache=False, nogil=True, fastmath=True)
 def chroma_automatic_gain(
     chroma,
@@ -36,9 +55,17 @@ def chroma_automatic_gain(
     sync_tip_len,
     lineoffset,
     outwidth,
+    burst_area,
+    burst_chroma,
     smoothing_window=8,
     k=2.0
 ):
+    """Scale chroma to the burst reference level, modifies chroma in place.
+
+    The burst level is measured in burst_chroma (normally chroma itself), as the amplitudes in
+    phase_sequence are from before the comb filter and still contain adjacent track crosstalk.
+    They are only used if burst_chroma is None.
+    """
     burst_count = len(phase_sequence)
 
     raw_gains = np.empty(burst_count, dtype=np.float64)
@@ -49,7 +76,16 @@ def chroma_automatic_gain(
     # extract gain values and track valid amplitudes
     for i in range(burst_count):
         current_burst = phase_sequence[i]
-        current_amp = current_burst.amplitude if current_burst.amplitude != 0 else 1e-8
+        current_amp = current_burst.amplitude
+        if burst_chroma is not None:
+            # Entries for lines above the first output line have no row to measure.
+            if current_burst.line_number >= lineoffset:
+                line_start = (current_burst.line_number - lineoffset) * outwidth
+                current_amp = _burst_amplitude(
+                    burst_chroma[line_start + burst_area[0] : line_start + burst_area[1]]
+                )
+        if current_amp == 0:
+            current_amp = 1e-8
 
         raw_gain = burst_abs_ref / current_amp
         raw_gains[i] = raw_gain
@@ -2207,11 +2243,19 @@ def process_chroma(
         uphet = sps.lfilter(b, a, uphet)
 
     # Basic comb filter for NTSC to calm the color a little.
+    comb = comb_c_ntsc if field.rf.color_system == "NTSC" else comb_c_pal
     if not disable_comb:
-        if field.rf.color_system == "NTSC":
-            uphet = comb_c_ntsc(uphet, outwidth)
-        else:
-            uphet = comb_c_pal(uphet, outwidth)
+        uphet = comb(uphet, outwidth)
+
+    if field.rf.color_system == "MESECAM":
+        # Has no fixed frequency burst to measure, and isn't combed.
+        burst_chroma = None
+    elif disable_comb:
+        # Still keep crosstalk out of the burst level when it's left in the output.
+        # The reference applies to this combed burst, the one in the output can be above it.
+        burst_chroma = comb(uphet.copy(), outwidth)
+    else:
+        burst_chroma = uphet
 
     # Chroma AGC
     mean_rms, chroma_noise_floor = chroma_automatic_gain(
@@ -2222,6 +2266,8 @@ def process_chroma(
         math.floor(field.usectooutpx(field.rf.SysParams["hsyncPulseUS"])),
         lineoffset,
         outwidth,
+        burstarea,
+        burst_chroma,
     )
 
     field.rf.field_averages.chroma_level.push(mean_rms)

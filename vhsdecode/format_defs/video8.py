@@ -217,7 +217,8 @@ def get_sysparams_pal_video8(sysparams_pal):
 
     # Mean absolute value of color burst for Automatic Chroma Control.
     # The value is eyeballed to give ok chroma level as of now, needs to be tweaked.
-    sysparams["burst_abs_ref"] = 9200
+    # The burst is measured after the chroma deemphasis, which boosts it by around 1.2.
+    sysparams["burst_abs_ref"] = 11000
 
     # sysparams["track_ire0_offset"] = [0, -7812.5]
 
@@ -248,7 +249,8 @@ def get_sysparams_ntsc_video8(sysparams_ntsc):
 
     # Mean absolute value of color burst for Automatic Chroma Control.
     # The value is eyeballed to give ok chroma level as of now, needs to be tweaked.
-    sysparams["burst_abs_ref"] = 4100
+    # The burst is measured after the chroma deemphasis, which boosts it by around 1.2.
+    sysparams["burst_abs_ref"] = 4900
 
     # sysparams["track_ire0_offset"] = [0, -7867]
 
@@ -271,7 +273,8 @@ def get_sysparams_pal_hi8(sysparams_pal):
 
     # Mean absolute value of color burst for Automatic Chroma Control.
     # The value is eyeballed to give ok chroma level as of now, needs to be tweaked.
-    sysparams["burst_abs_ref"] = 9200
+    # The burst is measured after the chroma deemphasis, which boosts it by around 1.2.
+    sysparams["burst_abs_ref"] = 11000
 
     return sysparams
 
@@ -295,6 +298,7 @@ def get_sysparams_ntsc_hi8(sysparams_ntsc):
 
     # Mean absolute value of color burst for Automatic Chroma Control.
     # The value is eyeballed to give ok chroma level as of now, needs to be tweaked.
-    sysparams["burst_abs_ref"] = 4100
+    # The burst is measured after the chroma deemphasis, which boosts it by around 1.2.
+    sysparams["burst_abs_ref"] = 4900
 
     return sysparams
