@@ -7,7 +7,6 @@ build-backend = "setuptools.build_meta"
 name = "vhs_decode"
 description = "Software Decoder for raw rf captures of laserdisc, vhs and other analog video formats"
 readme = "README_pypi.md"
-requires-python = ">=3.11"
 keywords = ["laserdisc", "vhs", "video", "tape", "decoder"]
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
