@@ -392,11 +392,7 @@ class VHSDecode(AnchoredPipeline, ldd.LDdecode):
         self.fieldinfo.append(fi)
 
         if self._db_writer:
-            if not self.capture_id:
-                self.build_sqlite_metadata()
-            self._db_writer.write_field(fi, self.doDOD, self.capture_id)
-            # NOTE: this calls commit so we don't call it in dbwriter.write_field.
-            self.build_sqlite_metadata()
+            self.write_field_to_db(fi)
 
         self.outfile_video.write(picturey)
         if self.rf.options.write_chroma:

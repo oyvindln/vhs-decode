@@ -12,6 +12,7 @@ import numpy as np
 
 import lddecode.utils as lddu
 
+from vhsdecode.dbwriter import write_capture
 from vhsdecode.json_dumper import FieldInfoJson
 
 
@@ -195,3 +196,42 @@ class AnchoredPipeline:
                 metrics_rounded[k] = rounded
 
         return metrics_rounded
+
+    def build_sqlite_metadata(self):
+        """Write the .tbc.db capture row from this decoder's build_json.
+
+        ld-decode's own works the row out from its laserdisc levels and
+        options instead, now that it no longer writes a .tbc.json.
+        """
+        metadata = self.build_json()
+        if metadata is None:
+            return
+
+        self.capture_id = write_capture(
+            self.dbconn, self.capture_id or None, metadata
+        )
+
+    def write_field_to_db(self, fi):
+        """Write one field's rows to the .tbc.db and commit them.
+
+        The database runs with synchronous writes off; as LDdecode's own
+        field writer does, the commit of every DB_SYNC_FIELDS-th field is
+        made a synchronous one, so that a decode cut short loses that
+        tail at most.
+        """
+        if not self.capture_id:
+            self.build_sqlite_metadata()
+
+        sync_now = fi["seqNo"] % self.DB_SYNC_FIELDS == 0
+        if sync_now:
+            # The safety level cannot be changed inside a transaction.
+            if self.dbconn.in_transaction:
+                self.dbconn.commit()
+            self.dbconn.execute("PRAGMA synchronous=FULL")
+
+        self._db_writer.write_field(fi, self.capture_id, self.doDOD)
+        # Refreshes the field count in the capture row, and commits.
+        self.build_sqlite_metadata()
+
+        if sync_now:
+            self.dbconn.execute("PRAGMA synchronous=OFF")
