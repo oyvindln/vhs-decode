@@ -160,6 +160,9 @@ class VHSDecode(AnchoredPipeline, ldd.LDdecode):
                 debug_plot=debug_plot,
             )
 
+        if debug_plot is not None:
+            # Debug plots are drawn from the main thread.
+            self.overlap_stage2 = False
         self.setup_pipeline()
 
         if system == "819":
@@ -445,16 +448,19 @@ class VHSDecode(AnchoredPipeline, ldd.LDdecode):
             )
             return None
 
-    def decode_stage2(self, f):
-        # Decoding this field's chroma retunes the chroma AFC, and the next
-        # field's burst lock reads the heterodyne from it. Latch the value
-        # that burst lock gets before the retune, so the next field locks
-        # against the AFC as the field before this one left it. (The two
-        # used to run side by side, and this is the order that was fixed
-        # for them then.)
-        self.rf.chroma_afc.latchChromaHet()
+    overlap_stage2 = True
 
-        return super(VHSDecode, self).decode_stage2(f)
+    def decode_stage2(self, f):
+        result = super(VHSDecode, self).decode_stage2(f)
+        # The heterodyne this field's chroma decode left the AFC with.
+        f.chroma_heterodyne_out = self.rf.chroma_afc.getChromaHet()
+        return result
+
+    def prepare_field_decode(self, settled):
+        # The burst lock must not see the AFC half retuned by the field
+        # before it, so it gets the heterodyne the settled field left.
+        if settled is not None:
+            self.rf.chroma_afc.latchChromaHet(settled.chroma_heterodyne_out)
 
     def commit_field(self, f, picture, efm, audio=None, audio_ready=False):
         """Build the field's metadata and write it out, repeating or

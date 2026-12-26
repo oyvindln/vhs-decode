@@ -1031,6 +1031,11 @@ class FieldShared:
 
         super(FieldShared, self).process()
 
+        # Stage 2 scales with these: by then the next field's sync search
+        # may have moved the decoder's (--ire0_adjust).
+        self.level_ire0 = self.rf.DecoderParams["ire0"]
+        self.level_hz_ire = self.rf.DecoderParams["hz_ire"]
+
         # TODO: DO this in a cleaner manner.
         if self.rf.color_system == "405":
             self.linecount = 203 if self.isFirstField else 202
@@ -1042,8 +1047,10 @@ class FieldShared:
             if self.rf.options.export_raw_tbc:
                 return input.astype(np.single)
             else:
-                ire0 = self.rf.DecoderParams["ire0"]
-                hz_ire = self.rf.DecoderParams["hz_ire"]
+                ire0 = getattr(self, "level_ire0", self.rf.DecoderParams["ire0"])
+                hz_ire = global_hz_ire = getattr(
+                    self, "level_hz_ire", self.rf.DecoderParams["hz_ire"]
+                )
 
                 if input.size == self.outlinecount * self.outlinelen:
                     ire0_adjust_padding = 4  # 4fsc, prevents noise around the hsync transitions from interfering with this measurement
@@ -1106,7 +1113,7 @@ class FieldShared:
                                 ire0,
                                 hsync_level,
                             )
-                            hz_ire = self.rf.DecoderParams["hz_ire"]
+                            hz_ire = global_hz_ire
 
                 if self.track_phase is not None:
                     ire0 += self.rf.DecoderParams["track_ire0_offset"][

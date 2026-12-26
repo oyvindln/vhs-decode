@@ -8,6 +8,8 @@ three for decoders whose signal is not a laserdisc; put it ahead of
 LDdecode in the bases.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 import lddecode.utils as lddu
@@ -17,6 +19,10 @@ from vhsdecode.json_dumper import FieldInfoJson
 
 
 class AnchoredPipeline:
+    #: Whether stage 2 of a field may run on a thread beside stage 1 of the
+    #: next. See prepare_field_decode.
+    overlap_stage2 = False
+
     @staticmethod
     def pipeline_options(extra_options):
         """extra_options for LDdecode.__init__, with the laserdisc-only
@@ -41,12 +47,24 @@ class AnchoredPipeline:
         # The .tbc.json needs every field's metadata, not the last few.
         self.fieldinfo = FieldInfoJson()
 
-        # Fields are committed one at a time: decoding one leaves state
-        # the next field's decode reads (see _advance_chain).
-        self._pipeline_depth = 1
-        if self._stage2_pool is not None:
+        # Stage 2 carries state from each field to the next (the chroma
+        # AFC, the SECAM line parity), so it gets one thread at most.
+        threaded = self._stage2_pool is not None
+        if threaded:
             self._stage2_pool.shutdown(wait=False)
+        if threaded and self.overlap_stage2:
+            self._pipeline_depth = 2
+            self._stage2_pool = ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="stage2"
+            )
+        else:
+            self._pipeline_depth = 1
             self._stage2_pool = None
+
+        # The last two fields the chain returned. Stage 2 of the older one
+        # has finished whenever the chain advances.
+        self._chain_last = None
+        self._chain_settled = None
 
         # ld-decode holds back its demodulation threads until its
         # calibration servos have settled, since they change what a block
@@ -76,6 +94,7 @@ class AnchoredPipeline:
         field read wide.
         """
         prevfield = self._chain_prev
+        self.prepare_field_decode(self._chain_settled)
 
         while True:
             f, offset = self.decodefield(
@@ -104,8 +123,16 @@ class AnchoredPipeline:
                 "initphase": initphase,
             }
             self._chain_prev = f
+            self._chain_settled, self._chain_last = self._chain_last, f
             self.fdoffset += offset
             return entry
+
+    def prepare_field_decode(self, settled):
+        """Called before each field's stage 1 with the newest field whose
+        stage 2 has certainly finished: the one two back in the chain, or
+        None. Anything stage 1 reads of stage 2's results has to come from
+        it.
+        """
 
     def decode_stage2(self, f):
         """Time-base correct the field (and, for tape, decode its chroma).
@@ -163,9 +190,12 @@ class AnchoredPipeline:
         bl_sliceraw = slice(bl_slice.start - delay, bl_slice.stop - delay)
         metrics["blackLineRFLevel"] = np.std(f.rawdata[bl_sliceraw])
 
-        metrics["blackLinePreTBCIRE"] = f.rf.hztoire(
-            np.mean(f.data["video"]["demod"][bl_slice])
-        )
+        # The field's own levels: the decoder's may be the next field's.
+        ire0 = getattr(f, "level_ire0", f.rf.DecoderParams["ire0"])
+        hz_ire = getattr(f, "level_hz_ire", f.rf.DecoderParams["hz_ire"])
+        metrics["blackLinePreTBCIRE"] = (
+            np.mean(f.data["video"]["demod"][bl_slice]) - ire0
+        ) / hz_ire
         metrics["blackLinePostTBCIRE"] = f.output_to_ire(
             np.mean(f.dspicture[bl_slicetbc])
         )

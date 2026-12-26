@@ -27,6 +27,12 @@ class _Chain(AnchoredPipeline):
         self.fdoffset = 1000
         self.mtf_level = 1
         self._chain_prev = None
+        self._chain_last = None
+        self._chain_settled = None
+        self.prepared_with = []
+
+    def prepare_field_decode(self, settled):
+        self.prepared_with.append(settled)
 
     def decodefield(self, start, mtf_level, prevfield=None, initphase=False,
                     wide=None, trust_window=False):
@@ -57,16 +63,22 @@ class _Pool:
         self.shut_down = True
 
 
-def test_setup_pipeline_fits_ld_decodes_pipeline_to_a_tape_decoder():
+def _set_up(overlap_stage2=False, threaded=True):
     decoder = AnchoredPipeline()
+    decoder.overlap_stage2 = overlap_stage2
     decoder.system = "NTSC"
     decoder.rf = SimpleNamespace(
         blocklen=32768, blockcut=1024, blockcut_end=1024, linelen=2542
     )
-    decoder._stage2_pool = pool = _Pool()
+    decoder._stage2_pool = pool = _Pool() if threaded else None
     decoder.pipeline_warm = False
 
     decoder.setup_pipeline()
+    return decoder, pool
+
+
+def test_setup_pipeline_fits_ld_decodes_pipeline_to_a_tape_decoder():
+    decoder, pool = _set_up()
 
     # Block sizes follow the decoder's own rf.
     assert decoder.blocksize == 32768
@@ -81,6 +93,23 @@ def test_setup_pipeline_fits_ld_decodes_pipeline_to_a_tape_decoder():
     assert not hasattr(decoder, "readlen")
     # Every field's metadata is kept for the .tbc.json.
     assert isinstance(decoder.fieldinfo, FieldInfoJson)
+
+
+def test_a_decoder_that_allows_it_runs_stage_2_beside_the_next_stage_1():
+    decoder, ld_decodes_pool = _set_up(overlap_stage2=True)
+
+    # Two fields in flight, and one thread so stage 2 stays in field order.
+    assert decoder._pipeline_depth == 2
+    assert ld_decodes_pool.shut_down
+    assert decoder._stage2_pool._max_workers == 1
+    decoder._stage2_pool.shutdown()
+
+
+def test_no_stage_2_thread_when_ld_decode_was_not_using_threads():
+    decoder, _ = _set_up(overlap_stage2=True, threaded=False)
+
+    assert decoder._pipeline_depth == 1
+    assert decoder._stage2_pool is None
 
 
 class TestAdvanceChain:
@@ -98,6 +127,17 @@ class TestAdvanceChain:
         assert entry["f"] is second
         assert chain.calls[1].prevfield is first
         assert chain.calls[1].start == 1500
+
+    def test_hands_over_the_field_two_back_before_each_decode(self):
+        # The newest field whose stage 2 cannot still be running. A bad
+        # field in between does not move it on.
+        a, b, c = _field(), _field(first=False), _field()
+        chain = _Chain([(a, 500), (b, 500), (_field(valid=False), 100), (c, 500)])
+
+        for _ in range(3):
+            chain._advance_chain()
+
+        assert chain.prepared_with == [None, None, a]
 
     def test_reads_wide_only_without_an_anchor_and_never_independent(self):
         chain = _Chain([(_field(), 500), (_field(), 500)])
