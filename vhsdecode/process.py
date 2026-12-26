@@ -5,9 +5,11 @@ import traceback
 import scipy.signal as sps
 import threading
 from collections import namedtuple
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 
 import lddecode.core as ldd
+import lddecode.rfdecode as ld_rfdecode
 
 # from lddecode.core import npfft
 # Use numpy fft rather than scipy fft as is imported in lddecode core as it seems to be slightly faster.
@@ -50,6 +52,33 @@ from vhsdecode.rust_utils import sosfiltfilt_rust
 from vhsdecode.dbwriter import DBWriter
 from vhsdecode.json_dumper import build_json_base
 from vhsdecode.decode_pipeline import AnchoredPipeline
+
+
+#: The line systems ld-decode has no parameters for, set up as PAL with these.
+_LINE_SYSTEM_PARAMS = {
+    "405": vhs_formats.get_sys_params_405,
+    "819": vhs_formats.get_sys_params_819,
+}
+
+
+@contextmanager
+def _ld_decode_pal_params(get_params):
+    """Have ld-decode set a PAL decoder up from get_params() while this is
+    open; with None, leave it alone.
+
+    RFDecode.__init__ reads SysParams_PAL from its own module, so that is
+    where it has to be swapped: the name lddecode.core re-exports is another
+    binding of the same dict, and rebinding it changes nothing there.
+    """
+    if get_params is None:
+        yield
+        return
+    original = ld_rfdecode.SysParams_PAL
+    ld_rfdecode.SysParams_PAL = get_params()
+    try:
+        yield
+    finally:
+        ld_rfdecode.SysParams_PAL = original
 
 
 def is_secam(system: str):
@@ -99,43 +128,37 @@ class VHSDecode(AnchoredPipeline, ldd.LDdecode):
         # Override to skip lasedrdisc mtf stuff
         ldd.RFDecode.inverse_mtf_log_db = _inverse_mtf_log_db_dummy
 
-        if system == "405":
-            sys_params_pal_temp = ldd.SysParams_PAL.copy()
-            # If we are using 405-line we need to override this so the superclasses are initialized with the right values.
-            ldd.SysParams_PAL = vhs_formats.get_sys_params_405()
-        elif system == "819":
-            sys_params_pal_temp = ldd.SysParams_PAL.copy()
-            # If we are using 819-line we need to override this so the superclasses are initialized with the right values.
-            ldd.SysParams_PAL = vhs_formats.get_sys_params_819()
-
         extra_options = self.pipeline_options(extra_options)
 
-        # We pass None as output filename to avoid superclass creating output file and database here.
-        super(VHSDecode, self).__init__(
-            fname_in,
-            None,
-            freader,
-            logger,
-            analog_audio=False,
-            system=vhs_formats.parent_system(system),
-            doDOD=doDOD,
-            inputfreq=inputfreq,
-            extra_options=extra_options,
-        )
+        # ld-decode sets a decoder up from its PAL parameters before the tape
+        # ones replace them, and derives the line length, the read window and
+        # the output height from them. Give it the 405- or 819-line ones.
+        with _ld_decode_pal_params(_LINE_SYSTEM_PARAMS.get(system)):
+            # We pass None as output filename to avoid superclass creating output file and database here.
+            super(VHSDecode, self).__init__(
+                fname_in,
+                None,
+                freader,
+                logger,
+                analog_audio=False,
+                system=vhs_formats.parent_system(system),
+                doDOD=doDOD,
+                inputfreq=inputfreq,
+                extra_options=extra_options,
+            )
 
-
-        # Adjustment for output to avoid clipping.
-        self.level_adjust = level_adjust
-        # Overwrite the rf  with the VHS-altered one
-        self.rf = VHSRFDecode(
-            processing_thread_pool=self._processing_thread_pool,
-            system=system,
-            tape_format=tape_format,
-            inputfreq=inputfreq,
-            rf_options=rf_options,
-            extra_options=extra_options,
-            debug_plot=debug_plot,
-        )
+            # Adjustment for output to avoid clipping.
+            self.level_adjust = level_adjust
+            # Overwrite the rf  with the VHS-altered one
+            self.rf = VHSRFDecode(
+                processing_thread_pool=self._processing_thread_pool,
+                system=system,
+                tape_format=tape_format,
+                inputfreq=inputfreq,
+                rf_options=rf_options,
+                extra_options=extra_options,
+                debug_plot=debug_plot,
+            )
 
         self.setup_pipeline()
 
@@ -143,10 +166,6 @@ class VHSDecode(AnchoredPipeline, ldd.LDdecode):
             # We need a larger buffer for 819-line input
             # TODO: Is this useful for normal formats too?
             self.readlen = self.rf.linelen * 500
-
-        if system == "405":
-            # TODO: oln 18/03/2026 This wasn't reset correctly, not sure if it's relevant or not.
-            ldd.SysParams_PAL = sys_params_pal_temp
 
         # Store reference to ourself in the rf decoder - needed to access data location for track
         # phase, may want to do this in a better way later.
