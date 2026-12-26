@@ -29,6 +29,8 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+pytestmark = [pytest.mark.functional]
+
 FIXTURE_NAME = "VHS_PAL_HiFi_FM_RF_8-bit_10msps_5sec.flac"
 
 

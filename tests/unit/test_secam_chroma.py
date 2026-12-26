@@ -15,6 +15,7 @@ and deviation back up together.
 import logging
 
 import numpy as np
+import pytest
 import scipy.signal as sps
 
 import vhsdecode.process as process
@@ -27,6 +28,8 @@ from vhsdecode.chroma import (
     SECAM_M1_UNDER_PAIR_CENTER,
     SECAM_M1_SEPARATION_RANGE,
 )
+
+pytestmark = [pytest.mark.unit]
 
 FOR = 4406250.0
 FOB = 4250000.0

@@ -103,9 +103,19 @@ target = "vhsd_rust"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--import-mode=importlib"]
+addopts = ["--import-mode=importlib", "--strict-markers"]
+# The helper modules ld-decode's suites import by bare name.
+pythonpath = ["tests"]
 markers = [
     "integration: end-to-end decode tests requiring real RF data",
+    "unit: fast and hermetic; no filesystem, network, subprocess or clock",
+    "functional: needs real capture data, a subprocess, or a full decode run",
+    "dsp: filter, demodulation and signal-maths tests",
+    "format: file-format tests (.lds, .ldf, .cvbs, .tbc, metadata)",
+    "decode: field/frame assembly, sync and TBC logic",
+    "parallel: threading, block-cache and speculation",
+    "slow: functional tests exceeding roughly 60 s",
+    "vits: vertical interval test signal identification, measurement and conformance",
 ]
 
 # Needed to prevent building for older macos versions not supported by rust - see https://cibuildwheel.pypa.io/en/stable/faq/#building-rust-wheels

@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
 
+pytestmark = [pytest.mark.functional, pytest.mark.dsp]
+
 
 @pytest.fixture
 def hilbert_data(data_dir):

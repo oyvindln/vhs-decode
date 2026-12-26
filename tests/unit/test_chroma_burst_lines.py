@@ -12,6 +12,8 @@ from numba.typed import List
 
 from vhsdecode.chroma import BurstInfo, chroma_automatic_gain, upconvert_chroma
 
+pytestmark = [pytest.mark.unit]
+
 OUTWIDTH = 1135
 LINESOUT = 313
 LOCK_LINEOFFSET = 1  # field.lineoffset (0) + 1 when the burst lock runs

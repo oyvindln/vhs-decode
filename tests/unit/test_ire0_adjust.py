@@ -19,6 +19,8 @@ import pytest
 import vhsdecode.field as vf
 from vhsdecode.field import FieldShared
 
+pytestmark = [pytest.mark.unit]
+
 OUTLINECOUNT = 263
 OUTLINELEN = 910
 GLOBAL_HZ_IRE = 8571.43

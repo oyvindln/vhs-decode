@@ -1,7 +1,9 @@
 import numpy as np
+import pytest
 
 import vhsdecode.process as process
 import vhsdecode.utils as utils
+pytestmark = [pytest.mark.unit]
 
 
 class TestDemodPAL:

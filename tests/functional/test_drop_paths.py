@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from vhsdecode.drop_paths import extract_dropped_file_paths
+
+pytestmark = [pytest.mark.functional]
 
 
 class _DummyUrl:
