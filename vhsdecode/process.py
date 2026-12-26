@@ -7,8 +7,6 @@ import threading
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 
-# Need to import this first to override FieldAnchor class
-import vhsdecode.field_anchor
 import lddecode.core as ldd
 
 # from lddecode.core import npfft
@@ -24,6 +22,7 @@ import vhsdecode.formats as vhs_formats
 
 from vhsdecode.addons.chromasep import ChromaSepClass
 from vhsdecode.addons.chromaAFC import ChromaAFC
+from vhsdecode.addons.gnuradioZMQ import ZMQSend, ZMQReceive
 
 from vhsdecode.demod import replace_spikes, unwrap_hilbert, smooth_spikes
 
@@ -49,7 +48,8 @@ from vhsdecode.compute_video_filters import (
 from vhsdecode import compute_video_filters as cvf
 from vhsdecode.rust_utils import sosfiltfilt_rust
 from vhsdecode.dbwriter import DBWriter
-from vhsdecode.json_dumper import build_json_base, FieldInfoJson
+from vhsdecode.json_dumper import build_json_base
+from vhsdecode.decode_pipeline import AnchoredPipeline
 
 
 def is_secam(system: str):
@@ -72,7 +72,7 @@ def _inverse_mtf_log_db_dummy(self, freq_hz):
 # We do this simply by using inheritance and overriding functions. This results in some redundant
 # work that is later overridden, but avoids altering any ld-decode code to ease merging back in
 # later as the ld-decode is in flux at the moment.
-class VHSDecode(ldd.LDdecode):
+class VHSDecode(AnchoredPipeline, ldd.LDdecode):
     def __init__(
         self,
         fname_in,
@@ -108,6 +108,8 @@ class VHSDecode(ldd.LDdecode):
             # If we are using 819-line we need to override this so the superclasses are initialized with the right values.
             ldd.SysParams_PAL = vhs_formats.get_sys_params_819()
 
+        extra_options = self.pipeline_options(extra_options)
+
         # We pass None as output filename to avoid superclass creating output file and database here.
         super(VHSDecode, self).__init__(
             fname_in,
@@ -121,14 +123,6 @@ class VHSDecode(ldd.LDdecode):
             extra_options=extra_options,
         )
 
-        self.fieldinfo = FieldInfoJson()
-
-        if system == "819":
-            # We need a larger buffer for 819-line input
-            # TODO: Is this useful for normal formats too?
-            self.readlen = self.rf.linelen * 500
-        # else:
-        #    self.readlen = int(self.readlen * 1.1)
 
         # Adjustment for output to avoid clipping.
         self.level_adjust = level_adjust
@@ -142,6 +136,13 @@ class VHSDecode(ldd.LDdecode):
             extra_options=extra_options,
             debug_plot=debug_plot,
         )
+
+        self.setup_pipeline()
+
+        if system == "819":
+            # We need a larger buffer for 819-line input
+            # TODO: Is this useful for normal formats too?
+            self.readlen = self.rf.linelen * 500
 
         if system == "405":
             # TODO: oln 18/03/2026 This wasn't reset correctly, not sure if it's relevant or not.
@@ -158,6 +159,7 @@ class VHSDecode(ldd.LDdecode):
         if self._db_writer:
             self.dbconn = self._db_writer.db_connection
             self.create_db_schema()
+
 
         # self._io_thread_pool = ThreadPoolExecutor(2)
 
@@ -390,11 +392,8 @@ class VHSDecode(ldd.LDdecode):
             self._processing_thread_pool.shutdown(wait=True)
         super(VHSDecode, self).close()
 
-    def computeMetricsPAL(self, metrics, f, fp=None):
-        return None
-
-    def computeMetricsNTSC(self, metrics, f, fp=None):
-        return None
+    def calcpsnr(self, f, snrslice):
+        return self.calcsnr(f, snrslice, psnr=True)
 
     def build_json(self):
         try:
@@ -431,169 +430,45 @@ class VHSDecode(ldd.LDdecode):
             )
             return None
 
-    def readfield_b(self, initphase=False):
-        done = False
-        adjusted = False
-        redo = None
-        df_args = None
-        f = None
-        offset = 0
-        self.threadreturn = {}
+    def decode_stage2(self, f):
+        # Decoding this field's chroma retunes the chroma AFC, and the next
+        # field's burst lock reads the heterodyne from it. Latch the value
+        # that burst lock gets before the retune, so the next field locks
+        # against the AFC as the field before this one left it. (The two
+        # used to run side by side, and this is the order that was fixed
+        # for them then.)
+        self.rf.chroma_afc.latchChromaHet()
 
-        if len(self.fieldstack) >= 2:
-            ## Done in main files
-            # XXX: Need to cut off the previous field here, since otherwise
-            # it'll leak for now.
-            # if self.fieldstack[-1]:
-            #    self.fieldstack[-1].prevfield = None
-            self.fieldstack.pop(-1)
+        return super(VHSDecode, self).decode_stage2(f)
 
-        while done is False:
-            if self.second_decode is None and self.fields_written:
-                self.second_decode = time.time()
+    def commit_field(self, f, picture, efm, audio=None, audio_ready=False):
+        """Build the field's metadata and write it out, repeating or
+        dropping a field where the field order calls for it."""
+        if self.fname_out is None:
+            return f
 
-            if redo:
+        # Only write a FirstField first
+        if len(self.fieldinfo) == 0 and not f.isFirstField:
+            return f
 
-                f, offset = self.decodefield(
-                    redo, self.mtf_level, self.fieldstack[0], initphase, redo
-                )
-                # Only allow one redo, no matter what
-                done = True
-                redo = None
+        fi, duplicateField, writeField = self.buildmetadata(f)
 
-            else:
+        if writeField:
+            self.lastvalidfield[f.isFirstField] = (f, fi, picture, audio, efm)
 
-                # In non-threaded mode self.threadreturn was filled earlier...
-                # ... but if the first call, this is empty
-                if len(self.threadreturn) > 0:
-                    f, offset = self.threadreturn["field"], self.threadreturn["offset"]
-
-            # Start new thread
-            self.threadreturn = {}
-            if f and f.valid:
-                prevfield = f
-                toffset = self.fdoffset + offset
-            else:
-                prevfield = None
-                toffset = self.fdoffset
-
-                if offset:
-                    toffset += offset
-
-            df_args = (
-                toffset,
-                self.mtf_level,
-                prevfield,
-                initphase,
-                False,
-                self.threadreturn,
-            )
-
-            # The chroma processing of this field below retunes the chroma AFC
-            # while the next field's decode runs its burst lock against it;
-            # latch the heterodyne that burst lock uses before starting the
-            # decode so the result does not depend on which gets there first.
-            self.rf.chroma_afc.latchChromaHet()
-
-            # decode the next field in a thread so the result is ready for the next iteration
-            self.decodefield(*df_args)
-
-            # process previous run
-            if f:
-                self.fdoffset += offset
-            elif offset is None:
-                # Probable end, so push an empty field
-                self.fieldstack.insert(0, None)
-
-            if f and f.valid:
-                picture, audio, efm = f.downscale(
-                    linesout=self.output_lines,
-                    final=True,
-                    audio=self.analog_audio,
-                    lastfieldwritten=self.lastFieldWritten,
-                )
-
-                _ = self.computeMetrics(f, None, verbose=True)
-                # if "blackToWhiteRFRatio" in metrics and adjusted is False:
-                #    keep = 900 if self.isCLV else 30
-                #    self.bw_ratios.append(metrics["blackToWhiteRFRatio"])
-                #    self.bw_ratios = self.bw_ratios[-keep:]
-
-                redo = f.needrerun
-                if redo:
-                    redo = self.fdoffset - offset
-
-                # Perform AGC changes on first fields only to prevent luma mismatch intra-field
-                if self.useAGC and f.isFirstField and f.sync_confidence > 80:
-                    # TODO: actuall test this after changes
-                    sync_hz, ire0_hz, ire100_hz = self.detectLevels(f)
-
-                    actualwhiteIRE = f.rf.hztoire(ire100_hz)
-
-                    sync_ire_diff = lddu.nb_abs(
-                        self.rf.hztoire(sync_hz) - self.rf.DecoderParams["vsync_ire"]
-                    )
-                    whitediff = lddu.nb_abs(self.rf.hztoire(ire100_hz) - actualwhiteIRE)
-                    ire0_diff = lddu.nb_abs(self.rf.hztoire(ire0_hz))
-
-                    acceptable_diff = 2 if self.fields_written else 0.5
-
-                    if max((whitediff, ire0_diff, sync_ire_diff)) > acceptable_diff:
-                        hz_ire = (ire100_hz - ire0_hz) / 100
-                        vsync_ire = (sync_hz - ire0_hz) / hz_ire
-
-                        if vsync_ire > -20:
-                            ldd.logger.warning(
-                                "At field #{0}, Auto-level detection malfunction (vsync IRE computed at {1}, nominal ~= -40), possible disk skipping".format(
-                                    len(self.fieldinfo), np.round(vsync_ire, 2)
-                                )
-                            )
-                        else:
-                            redo = self.fdoffset - offset
-
-                            self.rf.DecoderParams["ire0"] = ire0_hz
-                            # Note that vsync_ire is a negative number, so (sync_hz - ire0_hz) is correct
-                            self.rf.DecoderParams["hz_ire"] = hz_ire
-                            self.rf.DecoderParams["vsync_ire"] = vsync_ire
-
-                if adjusted is False and redo:
-                    adjusted = True
-                    self.fdoffset = redo
-                else:
-                    done = True
-                    self.fieldstack.insert(0, f)
-
-            if f is None and offset is None:
-                # EOF, probably
-                return None
-
-        if f is None or f.valid is False:
-            return None
-
-        if f is not None and self.fname_out is not None:
-            # Only write a FirstField first
-            if len(self.fieldinfo) == 0 and not f.isFirstField:
-                return f
-
-            fi, duplicateField, writeField = self.buildmetadata(f)
-
-            if writeField:
-                self.lastvalidfield[f.isFirstField] = (f, fi, picture, audio, efm)
-
-            if duplicateField:
-                if self.lastvalidfield[not f.isFirstField] is not None:
-                    self.writeout(self.lastvalidfield[not f.isFirstField])
-                    self.writeout(self.lastvalidfield[f.isFirstField])
-
-                # If this is the first field to be written, don't write anything
-                return f
-
-            if writeField:
-                self.lastFieldWritten = (self.fields_written, f.readloc)
+        if duplicateField:
+            if self.lastvalidfield[not f.isFirstField] is not None:
+                self.writeout(self.lastvalidfield[not f.isFirstField])
                 self.writeout(self.lastvalidfield[f.isFirstField])
 
-        return f
+            # If this is the first field to be written, don't write anything
+            return f
 
+        if writeField:
+            self.lastFieldWritten = (self.fields_written, f.readloc)
+            self.writeout(self.lastvalidfield[f.isFirstField])
+
+        return f
 
 class VHSRFDecode(ldd.RFDecode):
     def __init__(
@@ -695,6 +570,12 @@ class VHSRFDecode(ldd.RFDecode):
         self.DecoderParams["track_ire0_offset"] = self.SysParams.get(
             "track_ire0_offset", [0, 0]
         )
+
+        # How far ld-decode's NTSC field moves the line starts off the burst
+        # zero crossings. ld-decode raised its default from this value to
+        # cancel a phase change on its own burst filter path, which the tape
+        # demodulator does not share.
+        self.DecoderParams.setdefault("fsc_phase_deg", 117.25)
 
         export_raw_tbc = rf_options.get("export_raw_tbc", False)
         ire0_adjust_raw = rf_options.get("ire0_adjust", "")
@@ -800,6 +681,29 @@ class VHSRFDecode(ldd.RFDecode):
             rf_options.get("disable_phase_correction", False),
             rf_options.get("secam_carrier_servo", True),
         )
+
+        if self.options.gnrc_afe:
+            # The analog front end is being worked on in GNU Radio
+            # (--gnuradio_rf_afe): every block goes there and back before it
+            # is demodulated. Blocks may be demodulated on several threads,
+            # and each one's trip out and back has to stay paired.
+            self._zmq_lock = threading.Lock()
+            self.zmqsend = ZMQSend()
+            self.zmqreceive = ZMQReceive()
+            print(
+                "Open GNURadio with ZMQ REQ source set at tcp://localhost:%d and ZMQ REP sink set at tcp://*:%d"
+                % (self.zmqsend.port, self.zmqreceive.port)
+            )
+            print(
+                "The data stream will be of the float type at 40MSPS (40MHz sample rate)"
+            )
+            print(
+                "It will send the raw RF for further processing prior to demodulation (useful for RF EQ discovery "
+                "and group delay compensation)"
+            )
+            print(
+                "You might want to do this in single threaded decode mode (-t 1 parameter) - TODO: might not work correctly with --no_resample yet."
+            )
 
         # As agc can alter these sysParams values, store a copy to then
         # initial value for reference.
@@ -1283,6 +1187,10 @@ class VHSRFDecode(ldd.RFDecode):
         if fftdata is not None:
             indata_fft = fftdata
         elif data is not None:
+            if self.options.gnrc_afe:
+                with self._zmq_lock:
+                    self.zmqsend.send(data)
+                    data = self.zmqreceive.receive(data.size)
             indata_fft = npfft.fft(data[: self.blocklen])
         else:
             raise Exception("demodblock called without raw or FFT data")

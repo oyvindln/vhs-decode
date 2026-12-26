@@ -722,7 +722,6 @@ def main(args=None, use_gui=False):
                 f = calib.readfield()
                 if f is None:
                     break
-                f.prevfield = None
 
             lo_trim = calib.rf.secam_servo_avg.pull()
             calib.close()
@@ -810,8 +809,6 @@ def main(args=None, use_gui=False):
 
         if f is None:
             done = True
-        else:
-            f.prevfield = None
 
         if vhsd.fields_written < 100 or ((vhsd.fields_written % 500) == 0):
             jsondumper.write()

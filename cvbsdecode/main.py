@@ -11,6 +11,7 @@ import pyximport; pyximport.install(language_level=3, setup_args={'include_dirs'
 import lddecode.utils as lddu
 from lddecode.utils_logging import init_logging
 from cvbsdecode.process import CVBSDecode
+from vhsdecode.json_dumper import JSONDumper
 from vhsdecode.cmdcommons import (
     common_parser,
     select_sample_freq,
@@ -159,6 +160,7 @@ def main(args=None):
 
     extra_options = get_extra_options(args)
     extra_options["cvbs"] = True
+    extra_options["threads"] = args.threads
 
     # Wrap the LDdecode creation so that the signal handler is not taken by sub-threads,
     # allowing SIGINT/control-C's to be handled cleanly
@@ -175,7 +177,6 @@ def main(args=None):
         loader,
         logger,
         system=system,
-        threads=args.threads,
         inputfreq=40,
         level_adjust=0.2,
         # level_adjust=args.level_adjust,
@@ -206,7 +207,7 @@ def main(args=None):
 
     done = False
 
-    jsondumper: lddu.JSONDumper = lddu.JSONDumper(vhsd, outname)
+    jsondumper = JSONDumper(vhsd, outname)
 
     def cleanup(outname):
         jsondumper.close()
@@ -234,8 +235,6 @@ def main(args=None):
         if f is None:
             # or (args.ignoreleadout == False and vhsd.leadOut == True):
             done = True
-        else:
-            f.prevfield = None
 
         if vhsd.fields_written < 100 or ((vhsd.fields_written % 500) == 0):
             jsondumper.write()
