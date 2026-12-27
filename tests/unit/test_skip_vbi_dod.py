@@ -12,8 +12,11 @@ window runs past the bottom of the field and flags phantom dropouts there.
 import types
 
 import numpy as np
+import pytest
 
 from vhsdecode.doc import DodOptions, detect_dropouts_rf
+
+pytestmark = [pytest.mark.unit]
 
 
 # One field line is this many RF samples wide in the synthetic data below.

@@ -17,7 +17,6 @@ prune .github
 prune tools
 prune notebooks
 prune scripts
-include scripts/cx-expander
 prune cmake_modules
 prune docs
 prune assets

@@ -1,6 +1,9 @@
 import numpy as np
+import pytest
 
 from lddecode.utils import calczc as c_calczc
+
+pytestmark = [pytest.mark.unit]
 
 
 class TestCalcZC:

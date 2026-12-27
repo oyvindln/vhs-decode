@@ -89,14 +89,14 @@ file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/testout)
 # pytest lanes
 # ---------------------------------------------------------------------------
 
-# The fast lane.  Invoked as "python -m pytest" so the working tree is used
-# rather than any installed copy of lddecode.  It runs tests/unit/ only, which
-# is what keeps it hermetic: it must pass with the testdata submodule absent
-# and no external tools installed.
+# The fast lane.  It runs tests/unit/ only, which is what keeps it hermetic: it
+# must pass with the testdata submodule absent and no external tools installed.
+# Run from the build directory so the installed packages are used: the tape
+# decoders need their compiled extensions, which the working tree may not have.
 add_test(
     NAME python-unit-tests
     COMMAND ${Python3_EXECUTABLE} -m pytest -q ${CMAKE_SOURCE_DIR}/tests/unit
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 set_tests_properties(python-unit-tests PROPERTIES
     LABELS "unit"

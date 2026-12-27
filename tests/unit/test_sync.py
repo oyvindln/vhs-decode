@@ -8,6 +8,8 @@ import lddecode.core as ldd
 import vhsdecode.process as process
 from vhsdecode.field import FieldPALVHS
 
+pytestmark = [pytest.mark.unit]
+
 @pytest.fixture
 def pal_rfdecoder():
     ldd.logger = logging.getLogger("test")

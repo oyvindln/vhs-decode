@@ -150,7 +150,7 @@
           };
           ld-cut = {
             type = "app";
-            program = "${vhs-decode/bin/ld-cut";
+            program = "${vhs-decode}/bin/ld-cut";
           };
           ld-compress = {
             type = "app";

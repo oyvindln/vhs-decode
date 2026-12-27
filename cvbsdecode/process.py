@@ -16,8 +16,11 @@ import vhsdecode.sync as sync
 from vhsdecode.addons.chromasep import ChromaSepClass
 from vhsdecode.formats import parent_system
 from vhsdecode.dbwriter import DBWriter
+from vhsdecode.decode_pipeline import AnchoredPipeline
+from vhsdecode.json_dumper import build_json_base
 
-from lddecode.core import npfft
+# What lddecode.core used to export under this name.
+import scipy.fft as npfft
 
 
 class FieldCVBSShared:
@@ -66,8 +69,17 @@ class FieldCVBSShared:
             ldd.logger.error(
                 "Missing data at the end of field, possibly dropped samples skipping a little."
             )
-            # Make sore to not move backwards here
-            return None, None, max(line0loc - (meanlinelen * 20), self.inlinelen)
+            # As ld-decode's own fields do: when the window runs well past
+            # where the field needs pulses, the sync itself stops partway
+            # through and reading again would find the same, so skip on.
+            # Otherwise read again from 20 lines before the field.
+            windowlines = (
+                len(self.data["video"]["demod"]) - line0loc
+            ) / meanlinelen
+            if windowlines >= proclines + self.SYNC_LOST_LINES:
+                return None, None, line0loc + (self.inlinelen * 200)
+
+            return None, None, line0loc - (meanlinelen * 20)
 
         linelocs, lineloc_errs, last_validpulse = sync.valid_pulses_to_linelocs(
             validpulses,
@@ -86,7 +98,8 @@ class FieldCVBSShared:
         else:
             nextfield = self.vblank_next - (self.inlinelen * 8)
 
-        return linelocs, lineloc_errs, nextfield
+        # As arrays: ld-decode's burst refinement indexes both with one.
+        return np.asarray(linelocs), np.asarray(lineloc_errs), nextfield
 
 
 def chroma_to_u16(chroma):
@@ -402,7 +415,7 @@ class FieldPALCVBS(FieldCVBSShared, ldd.FieldPAL):
     def refine_linelocs_hsync(self):
         if not self.rf.options.skip_hsync_refine:
             threshold = self.rf.iretohz(self.rf.SysParams["vsync_ire"] / 2)
-            return sync.refine_linelocs_hsync(self, self.linebad, threshold)
+            return np.asarray(sync.refine_linelocs_hsync(self, self.linebad, threshold))
         else:
             return self.linelocs1.copy()
 
@@ -445,7 +458,7 @@ class FieldNTSCCVBS(FieldCVBSShared, ldd.FieldNTSC):
     def refine_linelocs_hsync(self):
         if not self.rf.options.skip_hsync_refine:
             threshold = self.rf.iretohz(self.rf.SysParams["vsync_ire"] / 2)
-            return sync.refine_linelocs_hsync(self, self.linebad, threshold)
+            return np.asarray(sync.refine_linelocs_hsync(self, self.linebad, threshold))
             return super(FieldNTSCCVBS, self).refine_linelocs_hsync()
         else:
             return self.linelocs1.copy()
@@ -506,7 +519,7 @@ class FieldMPALCVBS(FieldNTSCCVBS):
 # We do this simply by using inheritance and overriding functions. This results in some redundant
 # work that is later overridden, but avoids altering any ld-decode code to ease merging back in
 # later as the ld-decode is in flux at the moment.
-class CVBSDecode(ldd.LDdecode):
+class CVBSDecode(AnchoredPipeline, ldd.LDdecode):
     def __init__(
         self,
         fname_in,
@@ -514,12 +527,12 @@ class CVBSDecode(ldd.LDdecode):
         freader,
         logger,
         system="NTSC",
-        threads=1,
         inputfreq=40,
         level_adjust=0.2,
         rf_options={},
         extra_options={},
     ):
+        extra_options = self.pipeline_options(extra_options)
 
         super(CVBSDecode, self).__init__(
             fname_in,
@@ -529,7 +542,6 @@ class CVBSDecode(ldd.LDdecode):
             analog_audio=False,
             system=parent_system(system),
             doDOD=False,
-            threads=threads,
             extra_options=extra_options,
         )
         # Adjustment for output to avoid clipping.
@@ -554,6 +566,7 @@ class CVBSDecode(ldd.LDdecode):
         else:
             raise Exception("Unknown video system!", system)
 
+        self.setup_pipeline()
 
         self._db_writer = DBWriter(fname_out) if extra_options.get("write_db") else None
         self.dbconn = None
@@ -607,9 +620,6 @@ class CVBSDecode(ldd.LDdecode):
     def checkMTF(self, field, pfield=None):
         return True
 
-    def computeMetricsNTSC(self, metrics, f, fp=None):
-        return None
-
     def build_json(self):
         # for f in self.fieldstack:
         #    if f:
@@ -620,7 +630,7 @@ class CVBSDecode(ldd.LDdecode):
             #    # Make sure we don't fail if the last attempted field failed to decode
             #    # Might be better to fix this elsewhere.
             #    f = self.prevfield
-            jout = super(CVBSDecode, self).build_json()
+            jout = build_json_base(self)
 
             if self.rf.color_system == "MPAL":
                 # jout["videoParameters"]["isSourcePal"] = True
@@ -645,11 +655,7 @@ class CVBSDecode(ldd.LDdecode):
         self.fieldinfo.append(fi)
 
         if self._db_writer:
-            if not self.capture_id:
-                self.build_sqlite_metadata()
-            self._db_writer.write_field(fi, self.doDOD, self.capture_id)
-            # NOTE: this calls commit so we don't call it in dbwriter.write_field.
-            self.build_sqlite_metadata()
+            self.write_field_to_db(fi)
 
         self.outfile_video.write(picture)
         self.fields_written += 1
@@ -689,6 +695,11 @@ class CVBSDecodeInner(ldd.RFDecode):
         self.DecoderParams["ire0"] = self.SysParams["ire0"]
         self.DecoderParams["hz_ire"] = self.SysParams["hz_ire"]
         self.DecoderParams["vsync_ire"] = self.SysParams["vsync_ire"]
+        # How far ld-decode's NTSC field moves the line starts off the burst
+        # zero crossings. ld-decode raised its default from this value to
+        # cancel a phase change on its own burst filter path, which this
+        # demodulator does not share.
+        self.DecoderParams.setdefault("fsc_phase_deg", 117.25)
 
         # TEMP just set this high so it doesn't mess with anything.
         self.DecoderParams["video_lpf_freq"] = 6400000
@@ -788,9 +799,13 @@ class CVBSDecodeInner(ldd.RFDecode):
         self.delays["video_white"] = 0
 
     def demodblock(self, data=None, mtf_level=0, fftdata=None, cut=False):
-        datalen = len(fftdata)
-        # We don't need the complex side here, should see if we could avoid even calculating it later.
-        data = npfft.irfft(fftdata[: datalen + 1], datalen).real
+        if fftdata is not None:
+            datalen = len(fftdata)
+            data = npfft.irfft(fftdata[: datalen + 1], datalen).real
+        else:
+            # ld-decode used to hand over the block's transform, and now
+            # hands over the samples themselves.
+            data = np.asarray(data, dtype=np.float64)
 
         rv = {}
 
