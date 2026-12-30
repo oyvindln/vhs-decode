@@ -1334,15 +1334,17 @@ class VHSRFDecode(ldd.RFDecode):
             np.single
         )
 
-        # Calculate an evelope with signal strength using absolute of hilbert transform.
-        # Roll this a bit to compensate for filter delay, value eyballed for now.
+        # Wrap the FFT block so odd reflection at a rectified minimum cannot
+        # drive the envelope near zero and spike the adaptive RF gain.
+        # Give the 700 kHz smoother 3.2 us to settle on each side.
+        pad = int(np.ceil(self.freq_hz * 3.2e-6))
+        delay = 4  # Fold the four-sample envelope delay into the wrap.
         np.abs(raw_filtered, out=raw_filtered)
-        raw_env = np.roll(raw_filtered, 4)
+        raw_env = np.concatenate(
+            (raw_filtered[-(pad + delay) :], raw_filtered, raw_filtered[: pad - delay])
+        )
         del raw_filtered
-        # Downconvert to single precision for some possible speedup since we don't need
-        # super high accuracy for the dropout detection.
-        env = sosfiltfilt_rust(self.Filters["FEnvPost"], raw_env)
-
+        env = sosfiltfilt_rust(self.Filters["FEnvPost"], raw_env)[pad:-pad]
         del raw_env
         env_mean = np.mean(env)
 
